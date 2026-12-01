@@ -166,7 +166,8 @@ Email отправляется в Mailchimp только при согласии
 | `GW_LAST_EMAIL_REMINDER_AT` | Второе напоминание про email (`2026-12-30T12:00:00+02:00`) |
 | `GW_FINAL_REMINDER_AT` | Напоминание всем «оставайтесь в канале». Пусто = только вручную |
 | `GW_TICKETS_EMAIL`, `GW_TICKETS_TELEGRAM` | Билетов за email и за канал (1 и 1) |
-| `MAILCHIMP_API_KEY`, `MAILCHIMP_LIST_ID` | Ключ (вида `xxxx-us21`) и ID аудитории |
+| `MAILCHIMP_API_KEY`, `MAILCHIMP_LIST_ID` | Общие ключ (вида `xxxx-us21`) и ID аудитории |
+| `MAILCHIMP_LIST_ID_<SITE>`, `MAILCHIMP_API_KEY_<SITE>` | Своя аудитория (и при необходимости свой ключ) для розыгрыша: `_CASINOGURU`, `_LAZYBUGURU`, `_SBG`, `_HR`. Не задано — берутся общие |
 | `MAILCHIMP_STATUS` | `subscribed` (по умолчанию) или `pending` (Mailchimp сам пришлёт письмо-подтверждение) |
 | `MAILCHIMP_TAG` | Общий тег контактов (`snow-ticket-2026`) |
 | `GW_ALLOWED_ORIGINS` | CORS вручную. По умолчанию все домены всех розыгрышей с www и без |

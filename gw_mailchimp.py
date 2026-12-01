@@ -8,23 +8,26 @@ import logging
 import aiohttp
 
 import gw_db
-from gw_config import MAILCHIMP_API_KEY, MAILCHIMP_LIST_ID, MAILCHIMP_STATUS, MAILCHIMP_TAG
+from gw_config import MAILCHIMP_STATUS, MAILCHIMP_TAG, SITES, mailchimp_for
 
 log = logging.getLogger("gw_mailchimp")
 
 
-def configured() -> bool:
-    return bool(MAILCHIMP_API_KEY and MAILCHIMP_LIST_ID and "-" in MAILCHIMP_API_KEY)
+def configured(site_code: str | None = None) -> bool:
+    """Настроен для розыгрыша, а без кода — хотя бы для одного."""
+    codes = [site_code] if site_code else list(SITES)
+    return any(mailchimp_for(c)[0] for c in codes)
 
 
 async def sync_entry(entry: dict) -> bool:
     """Добавляет или обновляет контакт и ставит теги. True — успешно."""
-    if not configured() or not entry.get("email") or not entry.get("marketing"):
+    api_key, list_id = mailchimp_for(entry["site"])
+    if not api_key or not entry.get("email") or not entry.get("marketing"):
         return False
-    dc = MAILCHIMP_API_KEY.rsplit("-", 1)[1]
-    base = f"https://{dc}.api.mailchimp.com/3.0/lists/{MAILCHIMP_LIST_ID}/members"
+    dc = api_key.rsplit("-", 1)[1]
+    base = f"https://{dc}.api.mailchimp.com/3.0/lists/{list_id}/members"
     member = hashlib.md5(entry["email"].lower().encode()).hexdigest()
-    auth = aiohttp.BasicAuth("anystring", MAILCHIMP_API_KEY)
+    auth = aiohttp.BasicAuth("anystring", api_key)
     tags = [t for t in (MAILCHIMP_TAG, f"draw-{entry['site']}", entry.get("origin"),
                         f"lang-{entry['lang']}" if entry.get("lang") else None) if t]
     try:
@@ -52,7 +55,7 @@ async def sync_pending() -> tuple[int, int]:
     """Догоняет всех согласившихся, кто ещё не ушёл в Mailchimp. (успешно, всего)"""
     if not configured():
         return 0, 0
-    pending = await gw_db.need_mailchimp()
+    pending = [e for e in await gw_db.need_mailchimp() if configured(e["site"])]
     ok = 0
     for e in pending:
         ok += await sync_entry(e)

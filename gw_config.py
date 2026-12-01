@@ -134,8 +134,17 @@ GW_LAST_EMAIL_REMINDER_AT = _when("GW_LAST_EMAIL_REMINDER_AT", "2026-12-30T12:00
 GW_FINAL_REMINDER_AT = _when("GW_FINAL_REMINDER_AT", "")
 
 # Mailchimp: email уходит туда только при согласии на рассылку
+# Общие ключ и аудитория. Для отдельного розыгрыша можно задать свои:
+# MAILCHIMP_LIST_ID_CASINOGURU, MAILCHIMP_API_KEY_HR и т. д. (иначе берутся общие)
 MAILCHIMP_API_KEY = os.getenv("MAILCHIMP_API_KEY", "").strip()
 MAILCHIMP_LIST_ID = os.getenv("MAILCHIMP_LIST_ID", "").strip()
+
+
+def mailchimp_for(site_code: str) -> tuple[str, str]:
+    """(api_key, list_id) для розыгрыша; пустые строки — не настроено."""
+    key = os.getenv(f"MAILCHIMP_API_KEY_{site_code.upper()}", "").strip() or MAILCHIMP_API_KEY
+    lst = os.getenv(f"MAILCHIMP_LIST_ID_{site_code.upper()}", "").strip() or MAILCHIMP_LIST_ID
+    return (key, lst) if key and lst and "-" in key else ("", "")
 MAILCHIMP_STATUS = os.getenv("MAILCHIMP_STATUS", "subscribed").strip()  # subscribed / pending
 MAILCHIMP_TAG = os.getenv("MAILCHIMP_TAG", "snow-ticket-2026").strip()
 

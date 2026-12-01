@@ -447,7 +447,8 @@ async def gw_check(message: Message, bot: Bot):
         lines.append(f"{'✅' if status == 'administrator' else '❌'} {code}: "
                      f"<code>{escape(str(site.chat_ref))}</code> → bot status: <code>{escape(status)}</code>")
     lines.append("\nThe bot must be an admin in every channel, otherwise memberships can't be checked.")
-    lines.append(f"Mailchimp: {'✅ configured' if gw_mailchimp.configured() else '⚠️ not configured'}")
+    lines.append("Mailchimp: " + " · ".join(
+        f"{c} {'✅' if gw_mailchimp.configured(c) else '⚠️'}" for c in SITES))
     await message.answer("\n".join(lines))
 
 
@@ -638,7 +639,8 @@ async def gw_mailchimp_cmd(message: Message):
     if not is_admin(message.from_user.id):
         return
     if not gw_mailchimp.configured():
-        await message.answer("Mailchimp is not configured: set MAILCHIMP_API_KEY and MAILCHIMP_LIST_ID.")
+        await message.answer("Mailchimp is not configured: set MAILCHIMP_API_KEY and MAILCHIMP_LIST_ID "
+                             "(or MAILCHIMP_LIST_ID_<SITE> per draw).")
         return
     ok, total = await gw_mailchimp.sync_pending()
     await message.answer(f"Mailchimp: synced {ok} of {total} pending contacts.")
