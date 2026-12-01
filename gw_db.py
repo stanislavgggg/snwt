@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS gw_entries (
     token         TEXT NOT NULL UNIQUE,
     consent       INTEGER DEFAULT 0,
     source        TEXT,
+    origin        TEXT,
     lang          TEXT,
     ip            TEXT,
     created_at    TEXT,
@@ -55,6 +56,10 @@ def tickets_of(entry: dict) -> int:
 async def init() -> None:
     async with aiosqlite.connect(DB_PATH) as db:
         await db.executescript(SCHEMA)
+        cur = await db.execute("PRAGMA table_info(gw_entries)")
+        cols = {r[1] for r in await cur.fetchall()}
+        if "origin" not in cols:  # базы, созданные до появления колонки
+            await db.execute("ALTER TABLE gw_entries ADD COLUMN origin TEXT")
         await db.commit()
 
 
@@ -82,7 +87,7 @@ async def _exec(sql: str, args: tuple) -> None:
 # ---------------------------------------------------------------- заявки
 async def create_or_get_entry(
     site: str, email: str, consent: bool, source: str | None,
-    lang: str | None, ip: str | None,
+    lang: str | None, ip: str | None, origin: str | None = None,
 ) -> tuple[dict, bool]:
     """Возвращает (заявка, создана_сейчас). Повторный email на том же сайте = та же заявка."""
     existing = await get_by_email(site, email)
@@ -92,9 +97,9 @@ async def create_or_get_entry(
     async with aiosqlite.connect(DB_PATH) as db:
         try:
             await db.execute(
-                """INSERT INTO gw_entries (site, email, token, consent, source, lang, ip, created_at)
-                   VALUES (?,?,?,?,?,?,?,?)""",
-                (site, email, token, int(consent), source, lang, ip, now()),
+                """INSERT INTO gw_entries (site, email, token, consent, source, origin, lang, ip, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                (site, email, token, int(consent), source, origin, lang, ip, now()),
             )
             await db.commit()
         except aiosqlite.IntegrityError:
@@ -174,6 +179,15 @@ async def site_stats() -> list[dict]:
                   SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last24h
            FROM gw_entries GROUP BY site""",
         (since,),
+    )
+
+
+async def origin_stats(site: str) -> list[dict]:
+    return await _all(
+        """SELECT COALESCE(origin, '—') AS origin, COUNT(*) AS entries,
+                  SUM(tg_subscribed) AS subscribed
+           FROM gw_entries WHERE site = ? GROUP BY origin ORDER BY entries DESC""",
+        (site,),
     )
 
 

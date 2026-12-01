@@ -154,11 +154,19 @@ def status_kb(entry: dict, site) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def display_name(entry: dict, site) -> str:
+    """Для сайта с несколькими доменами показываем тот домен, с которого пришёл человек."""
+    origin = entry.get("origin")
+    if site.multi_domain and origin:
+        return origin[:1].upper() + origin[1:]
+    return site.name
+
+
 def status_text(entry: dict, site) -> str:
     tg_line = gt(site.lang, "tg_yes" if entry.get("tg_subscribed") else "tg_no", tg_t=TICKETS_TELEGRAM)
     return gt(
         site.lang, "status",
-        site=escape(site.name), total=gw_db.tickets_of(entry),
+        site=escape(display_name(entry, site)), total=gw_db.tickets_of(entry),
         email_t=TICKETS_EMAIL, tg_line=tg_line,
     )
 
@@ -184,7 +192,7 @@ async def show_entry(bot: Bot, chat_id: int, entry: dict, site) -> None:
         await alert_admins(bot, f"⚠️ Giveaway: channel for <b>{site.code}</b> is not set "
                                 f"(GW_{site.code.upper()}_CHAT / _URL). Users get only the email ticket.")
         await bot.send_message(chat_id, gt(site.lang, "join_no_channel",
-                                           site=escape(site.name), email_t=TICKETS_EMAIL),
+                                           site=escape(display_name(entry, site)), email_t=TICKETS_EMAIL),
                                reply_markup=status_kb(entry, site))
         return
     if entry.get("tg_subscribed"):
@@ -192,7 +200,7 @@ async def show_entry(bot: Bot, chat_id: int, entry: dict, site) -> None:
         return
     await send_with_image(
         bot, chat_id,
-        gt(site.lang, "join", site=escape(site.name), email_t=TICKETS_EMAIL, tg_t=TICKETS_TELEGRAM),
+        gt(site.lang, "join", site=escape(display_name(entry, site)), email_t=TICKETS_EMAIL, tg_t=TICKETS_TELEGRAM),
         join_kb(entry, site), site.code,
     )
 
@@ -324,6 +332,9 @@ async def gw_stats(message: Message):
             f"Emails: {entries} (24h: {r.get('last24h') or 0}) · opened bot: {linked} · "
             f"in channel: {subs} ({conv})\nTickets: {tickets}"
         )
+        if site.multi_domain and entries:
+            for o in await gw_db.origin_stats(code):
+                lines.append(f"   · {escape(o['origin'])}: {o['entries']} emails, {o['subscribed'] or 0} in channel")
     if is_closed():
         lines.append("\n🔒 Entries are closed (GW_CLOSES_AT).")
     await message.answer("\n".join(lines))
@@ -356,7 +367,7 @@ async def gw_links(message: Message):
         "🔗 <b>Giveaway API</b>\n\n"
         f"<code>POST {PUBLIC_URL}/api/giveaway/entry</code>\n"
         f"Health: <code>{PUBLIC_URL}/api/giveaway/health</code>\n\n"
-        f"Site codes: <code>{SITE_LIST}</code>\n\n"
+        f"Site codes: <code>{SITE_LIST}</code> (all Croatian domains use <code>hr</code>)\n\n"
         "Body (JSON): <code>{\"email\": \"...\", \"site\": \"casinoguru\", \"consent\": true}</code>\n"
         "Answer: <code>{\"ok\": true, \"bot_url\": \"https://t.me/...\"}</code> → redirect the visitor there.\n\n"
         "Full contract for the IT team: GIVEAWAY_API.md in the repo."
@@ -422,7 +433,8 @@ async def gw_draw(message: Message, command: CommandObject, bot: Bot):
               + (f" @{escape(entry['tg_username'])}" if entry.get("tg_username") else "")
               + f"\nMessage in bot: <code>/msg {entry['tg_user_id']} text</code>"
               if entry.get("tg_user_id") else "Telegram: not connected (email only)")
-        lines.append(f"📧 <code>{escape(entry['email'])}</code> · tickets: {tickets}\n{tg}")
+        dom = f" · {escape(entry['origin'])}" if entry.get("origin") else ""
+        lines.append(f"📧 <code>{escape(entry['email'])}</code>{dom} · tickets: {tickets}\n{tg}")
     lines.append("\nNeed another one (winner didn't reply)? Run the same command again — "
                  "previous winners are excluded.")
     await message.answer("\n".join(lines))
@@ -456,10 +468,10 @@ async def gw_export(message: Message, command: CommandObject):
     winners = {(w["site"], w["entry_id"]) for w in await gw_db.winners()}
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["site", "email", "created_at", "consent", "source", "tg_user_id", "tg_username",
+    w.writerow(["site", "domain", "email", "created_at", "consent", "source", "tg_user_id", "tg_username",
                 "linked_at", "in_channel", "checked_at", "tickets", "winner"])
     for e in entries:
-        w.writerow([e["site"], e["email"], e["created_at"], e["consent"], e["source"] or "",
+        w.writerow([e["site"], e.get("origin") or "", e["email"], e["created_at"], e["consent"], e["source"] or "",
                     e["tg_user_id"] or "", e["tg_username"] or "", e["linked_at"] or "",
                     e["tg_subscribed"], e["checked_at"] or "", gw_db.tickets_of(e),
                     "yes" if (e["site"], e["id"]) in winners else ""])

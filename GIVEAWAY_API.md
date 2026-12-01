@@ -20,14 +20,18 @@ Request body, JSON (`Content-Type: application/json`):
 | `source` | no | Label for analytics, e.g. `popup`, `gift_icon` (letters, digits, `_ - .`, up to 64 chars) |
 | `website` | no | Honeypot: hidden empty field. If a bot fills it in, we silently ignore the request |
 
-Site codes:
+Site codes (one code = one prize pool):
 
-| Site | `site` |
+| Sites | `site` |
 |---|---|
 | CasinoGuru.lt | `casinoguru` |
 | LazybuGuru.lt | `lazybuguru` |
 | SmartBettingGuide.com | `sbg` |
-| GeeK.hr | `geek` |
+| All Croatian sites: geek.hr (incl. geek.hr/jackpot), hrk.hr, hrsport.hr, svijetkladjenja.hr, rizik.hr, slotovi.hr, casina.hr, dalmacijaportal.hr | `hr` |
+
+All Croatian sites share one prize pool, so they all send `site: "hr"`. We see which domain each entry came from automatically (from the browser's `Origin` header), so there's no need to send it. (`geek` is also accepted as an old alias for `hr`.)
+
+Tickets, for the pop-up text: **1 ticket for the email, +1 ticket for joining our Telegram channel** (the second step happens in the bot).
 
 Success, `200`:
 
@@ -68,6 +72,10 @@ if (data.ok) window.location.href = data.bot_url;
 else showError(data.error);
 ```
 
+### Telegram link in the pop-up
+
+Please use the `bot_url` from the response as the Telegram link/button, not a direct link to the channel. The bot connects the email with the Telegram account, sends the person to the right channel and gives the extra ticket. With a direct channel link we can't tell who joined, so nobody would get the Telegram ticket.
+
 ## 2. Without JavaScript (plain HTML form)
 
 The same endpoint accepts a regular form post. With `redirect=1` the server answers with a `303` redirect straight to the bot:
@@ -89,5 +97,5 @@ The same endpoint accepts a regular form post. With `redirect=1` the server answ
 
 ## CORS
 
-Requests are allowed from `casinoguru.lt`, `lazybuguru.lt`, `smartbettingguide.com`, `geek.hr` (with and without `www`, https only).
+Requests are allowed from all the sites above (with and without `www`, https only): casinoguru.lt, lazybuguru.lt, smartbettingguide.com, geek.hr, hrk.hr, hrsport.hr, svijetkladjenja.hr, rizik.hr, slotovi.hr, casina.hr, dalmacijaportal.hr.
 If the popup runs on another domain (staging, a subdomain), tell us and we'll add it.

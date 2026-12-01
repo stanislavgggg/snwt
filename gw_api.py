@@ -21,6 +21,7 @@ from gw_config import (
     GW_RATE_WINDOW,
     GW_REQUIRE_CONSENT,
     TICKETS_EMAIL,
+    domain_of,
     get_site,
 )
 from handlers.giveaway import is_closed
@@ -120,10 +121,12 @@ async def entry(request: web.Request) -> web.Response:
     source = SOURCE_RE.sub("", field("source"))[:64] or None
     lang = field("lang")[:8] or None
 
-    row, created = await gw_db.create_or_get_entry(site.code, email, consent, source, lang, ip)
+    origin = domain_of(request.headers.get("Origin") or request.headers.get("Referer"))
+    origin = origin if origin in site.domains else None  # только «свои» домены, иначе мусор в статистике
+    row, created = await gw_db.create_or_get_entry(site.code, email, consent, source, lang, ip, origin)
     bot_url = f"https://t.me/{request.app['bot_username']}?start={DEEP_LINK_PREFIX}{row['token']}"
     if created:
-        log.info("giveaway entry: site=%s source=%s", site.code, source)
+        log.info("giveaway entry: site=%s origin=%s source=%s", site.code, origin, source)
 
     # Обычная HTML-форма без JS: сразу редирект в бота
     if is_form and field("redirect").lower() in TRUE_VALUES:
