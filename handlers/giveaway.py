@@ -44,6 +44,8 @@ from gw_texts import gt
 router = Router()
 log = logging.getLogger(__name__)
 
+SITE_LIST = ", ".join(SITES)
+
 
 def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
@@ -117,7 +119,8 @@ def intro_lang(language_code: str | None) -> str:
 
 
 def intro_kb(lang: str) -> InlineKeyboardMarkup:
-    sites = [s for s in SITES.values() if s.lang == lang] or list(SITES.values())
+    sites = [s for s in SITES.values() if s.lang == lang] if lang != "en" else []
+    sites = sites or list(SITES.values())
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"🌐 {s.name}", url=s.site_url)] for s in sites if s.site_url
     ])
@@ -293,26 +296,6 @@ async def show_status(call: CallbackQuery, bot: Bot):
     await edit_or_send(call, status_text(entry, site), status_kb(entry, site))
 
 
-@router.message()
-async def giveaway_fallback(message: Message, bot: Bot):
-    """Участник розыгрыша что-то написал: пересылаем админам и показываем билеты."""
-    if is_admin(message.from_user.id) or (message.text or "").startswith("/"):
-        raise SkipHandler()
-    entries = await gw_db.entries_of_user(message.from_user.id)
-    if not entries:
-        if not GW_ONLY:
-            raise SkipHandler()
-        await relay.to_admins(bot, message)
-        await send_intro(bot, message.chat.id, message.from_user.language_code)
-        return
-    await db.touch(message.from_user.id)
-    await relay.to_admins(bot, message)
-    for entry in entries:
-        site = get_site(entry["site"])
-        if site:
-            await message.answer(status_text(entry, site), reply_markup=status_kb(entry, site))
-
-
 # --------------------------------------------------------------------------
 # Админ
 # --------------------------------------------------------------------------
@@ -321,7 +304,6 @@ def _site_arg(command: CommandObject) -> tuple[str | None, list[str]]:
     return (parts[0].lower() if parts else None), parts[1:]
 
 
-SITE_LIST = ", ".join(SITES)
 
 
 @router.message(Command("gw_stats"))
@@ -486,3 +468,34 @@ async def gw_export(message: Message, command: CommandObject):
         BufferedInputFile(buf.getvalue().encode("utf-8-sig"), filename=name),
         caption=f"{len(entries)} entries",
     )
+
+
+# Должен стоять последним: ловит всё, что не поймали команды выше
+@router.message()
+async def giveaway_fallback(message: Message, bot: Bot):
+    """Участник розыгрыша что-то написал: пересылаем админам и показываем билеты."""
+    is_cmd = (message.text or "").startswith("/")
+    if is_admin(message.from_user.id):
+        if not GW_ONLY:
+            raise SkipHandler()
+        await message.answer(
+            "Giveaway admin commands:\n/gw_stats · /gw_check · /gw_links\n"
+            "/gw_draw site [N] · /gw_winners [site] · /gw_export [site]\n"
+            f"Sites: <code>{SITE_LIST}</code>"
+        )
+        return
+    if is_cmd and not GW_ONLY:
+        raise SkipHandler()
+    entries = await gw_db.entries_of_user(message.from_user.id)
+    if not entries:
+        if not GW_ONLY:
+            raise SkipHandler()
+        await relay.to_admins(bot, message)
+        await send_intro(bot, message.chat.id, message.from_user.language_code)
+        return
+    await db.touch(message.from_user.id)
+    await relay.to_admins(bot, message)
+    for entry in entries:
+        site = get_site(entry["site"])
+        if site:
+            await message.answer(status_text(entry, site), reply_markup=status_kb(entry, site))
