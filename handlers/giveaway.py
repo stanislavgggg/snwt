@@ -8,6 +8,7 @@ import csv
 import datetime as dt
 import io
 import logging
+import os
 import secrets
 
 from aiogram import Bot, F, Router
@@ -16,6 +17,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
     BufferedInputFile,
     CallbackQuery,
+    FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
@@ -25,11 +27,12 @@ from html import escape
 import db
 import gw_db
 import relay
-from config import ADMIN_IDS
+from config import ADMIN_IDS, IMAGES_DIR
 from gate import check_member
 from gw_config import (
     DEEP_LINK_PREFIX,
     GW_CLOSES_AT,
+    GW_ONLY,
     PUBLIC_URL,
     SITES,
     TICKETS_EMAIL,
@@ -65,6 +68,64 @@ async def alert_admins(bot: Bot, text: str) -> None:
             await bot.send_message(aid, text)
         except Exception:  # noqa: BLE001
             pass
+
+
+IMG_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def gw_image(site_code: str | None = None):
+    """Картинка розыгрыша: image/gw_<site>.* → image/gw.*  (нет файла — None)."""
+    names = ([f"gw_{site_code}"] if site_code else []) + ["gw"]
+    for name in names:
+        for ext in IMG_EXTS:
+            path = os.path.join(IMAGES_DIR, name + ext)
+            if os.path.isfile(path):
+                return FSInputFile(path)
+    return None
+
+
+async def send_with_image(bot: Bot, chat_id: int, text: str, kb, site_code: str | None = None):
+    photo = gw_image(site_code)
+    if photo:
+        try:
+            await bot.send_photo(chat_id, photo=photo, caption=text, reply_markup=kb)
+            return
+        except Exception as e:  # noqa: BLE001
+            log.warning("Could not send giveaway image: %s", e)
+    await bot.send_message(chat_id, text, reply_markup=kb)
+
+
+async def edit_or_send(call: CallbackQuery, text: str, kb) -> None:
+    """Обновляет сообщение под кнопкой (фото — через подпись), иначе шлёт новое."""
+    try:
+        if call.message.photo:
+            await call.message.edit_caption(caption=text, reply_markup=kb)
+        else:
+            await call.message.edit_text(text, reply_markup=kb)
+    except Exception as e:  # noqa: BLE001
+        if "not modified" not in str(e):
+            await call.message.answer(text, reply_markup=kb)
+
+
+def intro_lang(language_code: str | None) -> str:
+    code = (language_code or "").lower()[:2]
+    if code == "lt":
+        return "lt"
+    if code in ("hr", "sr", "bs", "sh"):
+        return "hr"
+    return "en"
+
+
+def intro_kb(lang: str) -> InlineKeyboardMarkup:
+    sites = [s for s in SITES.values() if s.lang == lang] or list(SITES.values())
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🌐 {s.name}", url=s.site_url)] for s in sites if s.site_url
+    ])
+
+
+async def send_intro(bot: Bot, chat_id: int, language_code: str | None) -> None:
+    lang = intro_lang(language_code)
+    await send_with_image(bot, chat_id, gt(lang, "intro"), intro_kb(lang))
 
 
 # --------------------------------------------------------------------------
@@ -126,10 +187,10 @@ async def show_entry(bot: Bot, chat_id: int, entry: dict, site) -> None:
     if entry.get("tg_subscribed"):
         await bot.send_message(chat_id, status_text(entry, site), reply_markup=status_kb(entry, site))
         return
-    await bot.send_message(
-        chat_id,
+    await send_with_image(
+        bot, chat_id,
         gt(site.lang, "join", site=escape(site.name), email_t=TICKETS_EMAIL, tg_t=TICKETS_TELEGRAM),
-        reply_markup=join_kb(entry, site),
+        join_kb(entry, site), site.code,
     )
 
 
@@ -178,7 +239,13 @@ async def start_plain(message: Message, bot: Bot):
     """Обычный /start: если человек в розыгрыше — показываем его билеты, иначе старый сценарий бота."""
     entries = await gw_db.entries_of_user(message.from_user.id)
     if not entries:
-        raise SkipHandler()
+        if not GW_ONLY:
+            raise SkipHandler()
+        u = message.from_user
+        await db.upsert_user(user_id=u.id, username=u.username, first_name=u.first_name,
+                             lang=u.language_code, geo=None, source="gw_nolink")
+        await send_intro(bot, message.chat.id, u.language_code)
+        return
     for entry in entries:
         site = get_site(entry["site"])
         if site:
@@ -212,10 +279,7 @@ async def check_join(call: CallbackQuery, bot: Bot):
         await call.answer(gt(site.lang, "not_subscribed"), show_alert=True)
         return
     await call.answer(gt(site.lang, "got_ticket") if not was else None)
-    try:
-        await call.message.edit_text(status_text(entry, site), reply_markup=status_kb(entry, site))
-    except Exception:  # noqa: BLE001
-        await call.message.answer(status_text(entry, site), reply_markup=status_kb(entry, site))
+    await edit_or_send(call, status_text(entry, site), status_kb(entry, site))
 
 
 @router.callback_query(F.data.startswith("gwst:"))
@@ -226,10 +290,7 @@ async def show_status(call: CallbackQuery, bot: Bot):
         return
     entry, _ = await refresh_subscription(bot, entry, site)
     await call.answer()
-    try:
-        await call.message.edit_text(status_text(entry, site), reply_markup=status_kb(entry, site))
-    except Exception:  # noqa: BLE001
-        pass  # текст не изменился
+    await edit_or_send(call, status_text(entry, site), status_kb(entry, site))
 
 
 @router.message()
@@ -239,7 +300,11 @@ async def giveaway_fallback(message: Message, bot: Bot):
         raise SkipHandler()
     entries = await gw_db.entries_of_user(message.from_user.id)
     if not entries:
-        raise SkipHandler()
+        if not GW_ONLY:
+            raise SkipHandler()
+        await relay.to_admins(bot, message)
+        await send_intro(bot, message.chat.id, message.from_user.language_code)
+        return
     await db.touch(message.from_user.id)
     await relay.to_admins(bot, message)
     for entry in entries:

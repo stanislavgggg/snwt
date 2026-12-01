@@ -5,6 +5,12 @@ LT и HR — машинный перевод, перед запуском нуж
 
 T: dict[str, dict[str, str]] = {
     "en": {
+        "intro": (
+            "❄️ <b>Snow Ticket — holiday prize draw</b>\n\n"
+            "Win gift vouchers this winter! To take part, leave your email on one of "
+            "our websites — you'll get a personal link to this bot and your first ticket.\n\n"
+            "Then join our Telegram channel for an extra ticket. The draw takes place after New Year."
+        ),
         "join": (
             "🎁 <b>{site} holiday prize draw</b>\n\n"
             "Your email is registered — that's <b>{email_t}</b> ticket already.\n\n"
@@ -48,6 +54,12 @@ T: dict[str, dict[str, str]] = {
         "closed": "The prize draw is closed. Thanks for taking part!",
     },
     "lt": {
+        "intro": (
+            "❄️ <b>Snow Ticket — šventinis prizų traukimas</b>\n\n"
+            "Laimėk dovanų čekių šią žiemą! Norėdamas dalyvauti, palik savo el. paštą "
+            "vienoje iš mūsų svetainių — gausi asmeninę nuorodą į šį botą ir pirmąjį bilietą.\n\n"
+            "Tada prisijunk prie mūsų Telegram kanalo ir gauk papildomą bilietą. Traukimas vyks po Naujųjų metų."
+        ),
         "join": (
             "🎁 <b>{site} šventinis prizų traukimas</b>\n\n"
             "Tavo el. paštas užregistruotas — jau turi <b>{email_t}</b> bilietą.\n\n"
@@ -91,6 +103,12 @@ T: dict[str, dict[str, str]] = {
         "closed": "Prizų traukimas baigtas. Ačiū, kad dalyvavai!",
     },
     "hr": {
+        "intro": (
+            "❄️ <b>Snow Ticket — blagdanska nagradna igra</b>\n\n"
+            "Osvoji poklon bonove ove zime! Za sudjelovanje ostavi svoj e-mail na jednoj "
+            "od naših stranica — dobit ćeš osobnu poveznicu na ovaj bot i prvi listić.\n\n"
+            "Zatim se pridruži našem Telegram kanalu za dodatni listić. Izvlačenje je nakon Nove godine."
+        ),
         "join": (
             "🎁 <b>{site} blagdanska nagradna igra</b>\n\n"
             "Tvoj e-mail je registriran — već imaš <b>{email_t}</b> listić.\n\n"

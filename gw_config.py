@@ -32,13 +32,14 @@ class Site:
     chat_id: int       # канал, подписка на который даёт Telegram-билет (бот должен быть админом)
     channel_url: str   # публичная ссылка на канал для кнопки
     channel_title: str
+    site_url: str      # ссылка на сам сайт (для приветствия тех, кто открыл бота без заявки)
 
     @property
     def channel_ready(self) -> bool:
         return bool(self.chat_id and self.channel_url)
 
 
-def _site(code: str, name: str, lang: str, title: str) -> Site:
+def _site(code: str, name: str, lang: str, title: str, url: str) -> Site:
     key = code.upper()
     return Site(
         code=code,
@@ -47,6 +48,7 @@ def _site(code: str, name: str, lang: str, title: str) -> Site:
         chat_id=_int(f"GW_{key}_CHAT", 0),
         channel_url=os.getenv(f"GW_{key}_URL", ""),
         channel_title=os.getenv(f"GW_{key}_TITLE", title),
+        site_url=os.getenv(f"GW_{key}_SITE_URL", url),
     )
 
 
@@ -55,10 +57,10 @@ def _site(code: str, name: str, lang: str, title: str) -> Site:
 # Пока канала нет, сайт всё равно принимает email (email-билет),
 # а бот предупреждает админов, что канал не настроен.
 SITES: dict[str, Site] = {
-    "casinoguru": _site("casinoguru", "CasinoGuru.lt", "lt", "CasinoGuru"),
-    "lazybuguru": _site("lazybuguru", "LazybuGuru.lt", "lt", "LazybuGuru"),
-    "sbg": _site("sbg", "SmartBettingGuide", "en", "Telegram channel"),
-    "geek": _site("geek", "GeeK.hr", "hr", "Balkan Jackpot"),
+    "casinoguru": _site("casinoguru", "CasinoGuru.lt", "lt", "CasinoGuru", "https://casinoguru.lt"),
+    "lazybuguru": _site("lazybuguru", "LazybuGuru.lt", "lt", "LazybuGuru", "https://lazybuguru.lt"),
+    "sbg": _site("sbg", "SmartBettingGuide", "en", "Telegram channel", "https://smartbettingguide.com"),
+    "geek": _site("geek", "GeeK.hr", "hr", "Balkan Jackpot", "https://geek.hr"),
 }
 
 # Билеты
@@ -96,6 +98,13 @@ PUBLIC_URL = os.getenv("PUBLIC_URL") or (
 )
 
 DEEP_LINK_PREFIX = "gw_"
+
+# Бот работает только как бот розыгрыша: обычный /start и любые сообщения
+# от людей без заявки получают приглашение участвовать, а не старый бонус-хаб.
+# GW_ONLY=0 вернёт старый сценарий гейта и бонус-хаба для тех, кто не в розыгрыше.
+GW_ONLY = _bool("GW_ONLY", True)
+
+# Картинка для сообщений розыгрыша: image/gw_<site>.jpg → image/gw.jpg (png/webp тоже)
 
 
 def get_site(code: str | None) -> Site | None:
