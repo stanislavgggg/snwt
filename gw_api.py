@@ -1,11 +1,12 @@
 """
-HTTP API для формы розыгрыша на сайтах.
+HTTP API для попапа розыгрыша на сайтах.
 
-POST /api/giveaway/entry  — email + сайт → уникальная ссылка в бота
+POST /api/giveaway/entry  — оба пути попапа (email-форма и кнопка Telegram) → личная ссылка в бота
 GET  /api/giveaway/health — проверка, что сервис жив
 
-Контракт для IT-команды описан в GIVEAWAY_API.md.
+Контракт для IT-команды: GIVEAWAY_API.md.
 """
+import asyncio
 import logging
 import re
 import time
@@ -14,22 +15,21 @@ from collections import defaultdict, deque
 from aiohttp import web
 
 import gw_db
+import gw_mailchimp
 from gw_config import (
     DEEP_LINK_PREFIX,
     GW_ALLOWED_ORIGINS,
     GW_RATE_LIMIT,
     GW_RATE_WINDOW,
-    GW_REQUIRE_CONSENT,
-    TICKETS_EMAIL,
     domain_of,
     get_site,
+    is_closed,
 )
-from handlers.giveaway import is_closed
 
 log = logging.getLogger("gw_api")
 
 EMAIL_RE = re.compile(r"^[^@\s<>\"']{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}$")
-SOURCE_RE = re.compile(r"[^A-Za-z0-9_.\-]")
+SAFE_RE = re.compile(r"[^A-Za-z0-9_.\-]")
 TRUE_VALUES = {"1", "true", "yes", "on"}
 
 _hits: dict[str, deque] = defaultdict(deque)
@@ -70,6 +70,10 @@ def _err(request, code: str, status: int = 400) -> web.Response:
     return _json(request, {"ok": False, "error": code}, status)
 
 
+def _truthy(v) -> bool:
+    return v is True or (isinstance(v, (int, float)) and v == 1) or str(v).strip().lower() in TRUE_VALUES
+
+
 async def options(request: web.Request) -> web.Response:
     return _cors(request, web.Response(status=204))
 
@@ -97,36 +101,58 @@ async def entry(request: web.Request) -> web.Response:
 
     # Honeypot: скрытое поле, которое заполняют только боты
     if field("website"):
-        return _json(request, {"ok": True, "bot_url": "", "already_registered": False})
+        return _json(request, {"ok": True, "bot_url": "", "already": False})
 
     if is_closed():
         return _err(request, "closed", 403)
 
-    site = get_site(field("site"))
+    # site: домен (casinoguru.lt, geek.hr/jackpot) или код (casinoguru, hr)
+    site = get_site(field("site")) or get_site(request.headers.get("Origin"))
     if not site:
         return _err(request, "unknown_site")
 
-    email = field("email").lower()
-    if len(email) > 254 or not EMAIL_RE.match(email):
-        return _err(request, "invalid_email")
+    # age_confirmed — галочка 18+ (старое имя поля consent тоже принимается)
+    age_ok = _truthy(data.get("age_confirmed")) or _truthy(data.get("consent"))
+    if not age_ok:
+        return _err(request, "age_confirmation_required")
 
-    consent = field("consent").lower() in TRUE_VALUES or data.get("consent") is True
-    if GW_REQUIRE_CONSENT and not consent:
-        return _err(request, "consent_required")
+    raw_email = field("email").lower()
+    path = field("channel").lower() or ("form" if raw_email else "telegram")
+    if path not in ("form", "telegram"):
+        return _err(request, "bad_channel")
+    if path == "form" or raw_email:
+        if len(raw_email) > 254 or not EMAIL_RE.match(raw_email):
+            return _err(request, "invalid_email")
 
     ip = _client_ip(request)
     if _rate_limited(ip):
         return _err(request, "rate_limited", 429)
 
-    source = SOURCE_RE.sub("", field("source"))[:64] or None
-    lang = field("lang")[:8] or None
+    page = field("page")[:500] or None
+    origin = None
+    for candidate in (field("site"), page, request.headers.get("Origin"), request.headers.get("Referer")):
+        d = domain_of(candidate)
+        if d and d in site.domains:
+            origin = d
+            break
+    lang = SAFE_RE.sub("", field("lang"))[:8] or None
+    source = SAFE_RE.sub("", field("source"))[:64] or None
+    marketing = _truthy(data.get("marketing"))
 
-    origin = domain_of(request.headers.get("Origin") or request.headers.get("Referer"))
-    origin = origin if origin in site.domains else None  # только «свои» домены, иначе мусор в статистике
-    row, created = await gw_db.create_or_get_entry(site.code, email, consent, source, lang, ip, origin)
+    if raw_email:
+        row, created = await gw_db.create_form_entry(
+            site.code, raw_email, marketing=marketing, origin=origin, page=page,
+            lang=lang, source=source, ip=ip)
+        already = not created
+        if row.get("marketing") and not row.get("mailchimp_at"):
+            asyncio.create_task(gw_mailchimp.sync_entry(row))
+    else:
+        row = await gw_db.create_telegram_entry(
+            site.code, origin=origin, page=page, lang=lang, source=source, ip=ip)
+        already = False
+
     bot_url = f"https://t.me/{request.app['bot_username']}?start={DEEP_LINK_PREFIX}{row['token']}"
-    if created:
-        log.info("giveaway entry: site=%s origin=%s source=%s", site.code, origin, source)
+    log.info("giveaway entry: site=%s path=%s origin=%s already=%s", site.code, path, origin, already)
 
     # Обычная HTML-форма без JS: сразу редирект в бота
     if is_form and field("redirect").lower() in TRUE_VALUES:
@@ -135,9 +161,9 @@ async def entry(request: web.Request) -> web.Response:
     return _json(request, {
         "ok": True,
         "bot_url": bot_url,
-        "already_registered": not created,
+        "already": already,
+        "already_registered": already,  # старое имя поля
         "tickets": gw_db.tickets_of(row),
-        "email_tickets": TICKETS_EMAIL,
     })
 
 

@@ -1,10 +1,11 @@
 """
-Новогодний розыгрыш на SEO-сайтах: настройки.
+Новогодний розыгрыш Snow Ticket на SEO-сайтах: настройки.
 
-Один бот на все сайты. У каждого сайта свой язык, свой Telegram-канал
-и свой розыгрыш. Всё, что может поменяться, вынесено в переменные окружения,
-чтобы не трогать код.
+Четыре розыгрыша (по числу призовых фондов): casinoguru, lazybuguru, sbg и все
+хорватские сайты одним розыгрышем hr. У каждого свой язык и свой Telegram-канал.
+Всё, что может поменяться, вынесено в переменные окружения.
 """
+import datetime as dt
 import os
 from dataclasses import dataclass, field
 
@@ -24,28 +25,49 @@ def _bool(name: str, default: bool) -> bool:
     return os.getenv(name, "1" if default else "0").strip().lower() in ("1", "true", "yes")
 
 
+def _when(name: str, default: str) -> dt.datetime | None:
+    """ISO-дата из переменной. Без часового пояса считается UTC. Пусто = не задано."""
+    raw = os.getenv(name, default).strip()
+    if not raw:
+        return None
+    try:
+        d = dt.datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
+
+
 @dataclass
 class Site:
-    code: str          # код сайта в API и в deep-link: casinoguru / lazybuguru / sbg / geek
-    name: str          # как сайт называется в тексте бота
-    lang: str          # язык текстов бота: lt / en / hr
-    chat_id: int       # канал, подписка на который даёт Telegram-билет (бот должен быть админом)
-    channel_url: str   # публичная ссылка на канал для кнопки
+    code: str          # код розыгрыша: casinoguru / lazybuguru / sbg / hr
+    name: str          # название в тексте бота
+    lang: str          # язык бота: lt / en / hr
+    chat: str          # канал для проверки подписки: @username или -100… (бот должен быть админом)
+    channel_url: str   # ссылка для кнопки «Подписаться»
     channel_title: str
-    site_url: str      # ссылка на сам сайт (для приветствия тех, кто открыл бота без заявки)
-    domains: list[str] = field(default_factory=list)  # домены, чьи попапы ведут в этот розыгрыш
+    site_url: str      # ссылка на сайт (для приветствия тех, кто открыл бота без ссылки)
+    domains: list[str] = field(default_factory=list)
 
     @property
     def multi_domain(self) -> bool:
         return len(self.domains) > 1
 
     @property
+    def chat_ref(self) -> int | str | None:
+        c = (self.chat or "").strip()
+        if not c:
+            return None
+        if c.lstrip("-").isdigit():
+            return int(c)
+        return c if c.startswith("@") else "@" + c
+
+    @property
     def channel_ready(self) -> bool:
-        return bool(self.chat_id and self.channel_url)
+        return bool(self.chat_ref and self.channel_url)
 
 
-def _site(code: str, name: str, lang: str, title: str, url: str,
-          domains: list[str], old_key: str | None = None) -> Site:
+def _site(code: str, name: str, lang: str, chat: str, url: str, title: str,
+          site_url: str, domains: list[str], old_key: str | None = None) -> Site:
     key = code.upper()
 
     def env(suffix: str, default: str = "") -> str:
@@ -55,63 +77,71 @@ def _site(code: str, name: str, lang: str, title: str, url: str,
             val = os.getenv(f"GW_{old_key}_{suffix}")
         return default if val is None else val
 
-    try:
-        chat_id = int(env("CHAT", "0") or 0)
-    except ValueError:
-        chat_id = 0
     extra = [d.strip().lower() for d in env("DOMAINS", "").split(",") if d.strip()]
     return Site(
         code=code,
         name=env("NAME", name),
         lang=env("LANG", lang),
-        chat_id=chat_id,
-        channel_url=env("URL", ""),
+        chat=env("CHAT", chat),
+        channel_url=env("URL", url),
         channel_title=env("TITLE", title),
-        site_url=env("SITE_URL", url),
+        site_url=env("SITE_URL", site_url),
         domains=domains + [d for d in extra if d not in domains],
     )
 
 
-# Каналы по умолчанию не заданы (chat_id = 0): их нужно прописать
-# переменными GW_<SITE>_CHAT / GW_<SITE>_URL / GW_<SITE>_TITLE.
-# Пока канала нет, сайт всё равно принимает email (email-билет),
-# а бот предупреждает админов, что канал не настроен.
 HR_DOMAINS = [
     "geek.hr", "hrk.hr", "hrsport.hr", "svijetkladjenja.hr",
     "rizik.hr", "slotovi.hr", "casina.hr", "dalmacijaportal.hr",
 ]
 
+# Каналы — из таблицы сайтов в ТЗ. Хорватский канал приватный (ссылка-приглашение),
+# поэтому его chat_id (-100…) нужно прописать в GW_HR_CHAT: по ссылке-приглашению
+# бот проверить подписку не может.
 SITES: dict[str, Site] = {
-    "casinoguru": _site("casinoguru", "CasinoGuru.lt", "lt", "CasinoGuru",
+    "casinoguru": _site("casinoguru", "CasinoGuru.lt", "lt",
+                        "@casinoguru_lt", "https://t.me/casinoguru_lt", "CasinoGuru",
                         "https://casinoguru.lt", ["casinoguru.lt"]),
-    "lazybuguru": _site("lazybuguru", "LazybuGuru.lt", "lt", "LazybuGuru",
+    "lazybuguru": _site("lazybuguru", "LazybuGuru.lt", "lt",
+                        "@lazybuguru", "https://t.me/lazybuguru", "LazybuGuru",
                         "https://lazybuguru.lt", ["lazybuguru.lt"]),
-    "sbg": _site("sbg", "SmartBettingGuide", "en", "Telegram channel",
-                 "https://smartbettingguide.com", ["smartbettingguide.com"]),
-    # Все хорватские сайты — один розыгрыш, один призовой фонд, один канал.
-    # Домен, с которого пришёл человек, сохраняется в заявке (для статистики и текста бота).
-    "hr": _site("hr", "Hrvatska", "hr", "Balkan Jackpot",
+    "sbg": _site("sbg", "SmartBettingGuide", "en",
+                 "@footballbettingtipsters", "https://t.me/footballbettingtipsters",
+                 "Football Betting Tipsters",
+                 "https://smartbettingguide.com",
+                 ["smartbettingguide.com", "smartbettinguide.com"]),
+    "hr": _site("hr", "Hrvatska", "hr",
+                "", "https://t.me/+2H4oQtqlfwwzYjg0", "Telegram",
                 "https://geek.hr", HR_DOMAINS, old_key="GEEK"),
 }
 
-# Старые коды сайтов, которые тоже принимаются API
+# Старые коды, которые тоже принимаются
 SITE_ALIASES = {"geek": "hr"}
 
-# Билеты
-TICKETS_EMAIL = _int("GW_TICKETS_EMAIL", 1)        # за оставленный email
-TICKETS_TELEGRAM = _int("GW_TICKETS_TELEGRAM", 1)  # за подписку на канал сайта
+# Билеты: максимум 2 — за email и за подписку на канал
+TICKETS_EMAIL = _int("GW_TICKETS_EMAIL", 1)
+TICKETS_TELEGRAM = _int("GW_TICKETS_TELEGRAM", 1)
 
-# Приём заявок. Пусто = открыт. Формат ISO в UTC: 2027-01-01T00:00:00+00:00
-GW_CLOSES_AT = os.getenv("GW_CLOSES_AT", "").strip()
+# Дедлайн: после него билеты не начисляются (31.12.2026 23:59 по Вильнюсу, UTC+2)
+GW_CLOSES_AT = _when("GW_CLOSES_AT", "2026-12-31T23:59:59+02:00")
 
-# Требовать галочку согласия в форме
-GW_REQUIRE_CONSENT = _bool("GW_REQUIRE_CONSENT", True)
+# Напоминания тем, кто пришёл через Telegram и не оставил email:
+# через N часов после старта и ещё одно в заданный момент (30 декабря)
+GW_EMAIL_REMINDER_HOURS = _int("GW_EMAIL_REMINDER_HOURS", 24)
+GW_LAST_EMAIL_REMINDER_AT = _when("GW_LAST_EMAIL_REMINDER_AT", "2026-12-30T12:00:00+02:00")
+# Напоминание всем участникам «оставайтесь в канале» перед розыгрышем.
+# Пусто = только вручную командой /gw_remind_all
+GW_FINAL_REMINDER_AT = _when("GW_FINAL_REMINDER_AT", "")
 
-# Откуда разрешены запросы к API (CORS). Через запятую. "*" = отовсюду.
+# Mailchimp: email уходит туда только при согласии на рассылку
+MAILCHIMP_API_KEY = os.getenv("MAILCHIMP_API_KEY", "").strip()
+MAILCHIMP_LIST_ID = os.getenv("MAILCHIMP_LIST_ID", "").strip()
+MAILCHIMP_STATUS = os.getenv("MAILCHIMP_STATUS", "subscribed").strip()  # subscribed / pending
+MAILCHIMP_TAG = os.getenv("MAILCHIMP_TAG", "snow-ticket-2026").strip()
+
+# Откуда разрешены запросы к API (CORS). По умолчанию все домены всех розыгрышей.
 _default_origins = ",".join(
-    f"https://{www}{d}"
-    for site in SITES.values() for d in site.domains
-    for www in ("", "www.")
+    f"https://{www}{d}" for site in SITES.values() for d in site.domains for www in ("", "www.")
 )
 GW_ALLOWED_ORIGINS = {
     o.strip().rstrip("/").lower()
@@ -119,13 +149,12 @@ GW_ALLOWED_ORIGINS = {
     if o.strip()
 }
 
-# Защита от спама: не больше N заявок с одного IP за окно (секунды)
+# Защита от спама: не больше N запросов с одного IP за окно (секунды)
 GW_RATE_LIMIT = _int("GW_RATE_LIMIT", 20)
 GW_RATE_WINDOW = _int("GW_RATE_WINDOW", 600)
 
-# Веб-сервер для API
+# Веб-сервер
 PORT = _int("PORT", 8080)
-# Публичный адрес сервиса (для /gw_links). Railway сам кладёт RAILWAY_PUBLIC_DOMAIN.
 PUBLIC_URL = os.getenv("PUBLIC_URL") or (
     f"https://{os.environ['RAILWAY_PUBLIC_DOMAIN']}"
     if os.getenv("RAILWAY_PUBLIC_DOMAIN") else f"http://localhost:{PORT}"
@@ -133,24 +162,36 @@ PUBLIC_URL = os.getenv("PUBLIC_URL") or (
 
 DEEP_LINK_PREFIX = "gw_"
 
-# Бот работает только как бот розыгрыша: обычный /start и любые сообщения
-# от людей без заявки получают приглашение участвовать, а не старый бонус-хаб.
-# GW_ONLY=0 вернёт старый сценарий гейта и бонус-хаба для тех, кто не в розыгрыше.
+# Бот только для розыгрыша (старый бонус-хаб скрыт). GW_ONLY=0 вернёт его.
 GW_ONLY = _bool("GW_ONLY", True)
 
-# Картинка для сообщений розыгрыша: image/gw_<site>.jpg → image/gw.jpg (png/webp тоже)
+
+def now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
 
 
-def get_site(code: str | None) -> Site | None:
-    if not code:
+def is_closed() -> bool:
+    return bool(GW_CLOSES_AT and now() >= GW_CLOSES_AT)
+
+
+def domain_of(value: str | None) -> str | None:
+    """https://www.Rizik.hr/path → rizik.hr ; geek.hr/jackpot → geek.hr"""
+    if not value:
         return None
-    code = code.strip().lower()
-    return SITES.get(SITE_ALIASES.get(code, code))
+    d = value.strip().lower().split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    d = d[4:] if d.startswith("www.") else d
+    return d or None
 
 
-def domain_of(origin: str | None) -> str | None:
-    """https://www.Rizik.hr/path → rizik.hr"""
-    if not origin:
+_DOMAIN_TO_SITE = {d: s for s in SITES.values() for d in s.domains}
+
+
+def get_site(value: str | None) -> Site | None:
+    """Принимает код розыгрыша (casinoguru, hr, geek) или домен (casinoguru.lt, geek.hr/jackpot)."""
+    if not value:
         return None
-    d = origin.strip().lower().split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
-    return d[4:] if d.startswith("www.") else (d or None)
+    v = value.strip().lower()
+    v = SITE_ALIASES.get(v, v)
+    if v in SITES:
+        return SITES[v]
+    return _DOMAIN_TO_SITE.get(domain_of(v) or "")

@@ -11,6 +11,7 @@ import bonuses
 import db
 import gw_api
 import gw_db
+import gw_jobs
 from config import ADMIN_IDS, BOT_TOKEN
 from gw_config import PORT
 from handlers import admin, giveaway, user
@@ -45,11 +46,14 @@ async def main() -> None:
 
     # HTTP API для формы розыгрыша на сайтах
     runner = await gw_api.start(me.username, PORT)
+    # напоминания, проверка на дедлайне, Mailchimp
+    jobs = asyncio.create_task(gw_jobs.loop(bot))
 
     await bot.delete_webhook(drop_pending_updates=True)
     try:
         await dp.start_polling(bot)
     finally:
+        jobs.cancel()
         await runner.cleanup()
 
 
