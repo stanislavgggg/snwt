@@ -12,7 +12,7 @@ T: dict[str, dict[str, str]] = {
             "❄️ <b>Snow Ticket — holiday prize draw</b>\n\n"
             "Win a voucher for gifts and entertainment! To take part, open the holiday "
             "prize draw on one of our websites and leave your email or press the Telegram button.\n\n"
-            "Entries are open until 31 December, the draw is on 5 January."
+            "Entries are open until 31 December, the draw is on 4 January."
         ),
         "join_email": (
             "🎁 <b>{site} holiday prize draw</b>\n\n"
@@ -41,7 +41,7 @@ T: dict[str, dict[str, str]] = {
             "Your tickets: <b>{total}</b>\n"
             "• Email: {email_line}\n"
             "• Telegram channel: {tg_line}\n\n"
-            "The draw is on 5 January. Winners are announced by email and in our Telegram channel."
+            "The draw is on 4 January. Winners are announced by email and in our Telegram channel."
         ),
         "email_yes": "✅",
         "email_no": "❌ not added yet. The voucher is sent by email, so without an email you can't win.",
@@ -65,7 +65,7 @@ T: dict[str, dict[str, str]] = {
         ),
         "closed": (
             "Entries closed on 31 December, so no new tickets can be earned. "
-            "The draw is on 5 January. Thanks for taking part!"
+            "The draw is on 4 January. Thanks for taking part!"
         ),
         "reminder_email": (
             "⏰ One step left in the {site} holiday prize draw: add your email. "
@@ -73,7 +73,7 @@ T: dict[str, dict[str, str]] = {
             "Where should we send the voucher if you win? Enter your email."
         ),
         "reminder_final": (
-            "❄️ The {site} holiday prize draw is on 5 January.\n\n"
+            "❄️ The {site} holiday prize draw is on 4 January.\n\n"
             "Stay in the channel until the draw, otherwise the extra ticket will not count."
         ),
     },
@@ -82,7 +82,7 @@ T: dict[str, dict[str, str]] = {
             "❄️ <b>Snow Ticket — šventinis prizų traukimas</b>\n\n"
             "Laimėk čekį dovanoms ir pramogoms! Norėdamas dalyvauti, atidaryk šventinį "
             "prizų traukimą vienoje iš mūsų svetainių ir palik el. paštą arba spausk Telegram mygtuką.\n\n"
-            "Dalyvauti galima iki gruodžio 31 d., traukimas — sausio 5 d."
+            "Dalyvauti galima iki gruodžio 31 d., traukimas — sausio 4 d."
         ),
         "join_email": (
             "🎁 <b>{site} šventinis prizų traukimas</b>\n\n"
@@ -111,7 +111,7 @@ T: dict[str, dict[str, str]] = {
             "Tavo bilietai: <b>{total}</b>\n"
             "• El. paštas: {email_line}\n"
             "• Telegram kanalas: {tg_line}\n\n"
-            "Traukimas — sausio 5 d. Laimėtojus skelbsime el. paštu ir mūsų Telegram kanale."
+            "Traukimas — sausio 4 d. Laimėtojus skelbsime el. paštu ir mūsų Telegram kanale."
         ),
         "email_yes": "✅",
         "email_no": "❌ dar neįrašytas. Čekį siunčiame el. paštu, todėl be jo laimėti negalima.",
@@ -135,7 +135,7 @@ T: dict[str, dict[str, str]] = {
         ),
         "closed": (
             "Dalyvių registracija baigėsi gruodžio 31 d., naujų bilietų gauti nebegalima. "
-            "Traukimas — sausio 5 d. Ačiū, kad dalyvavai!"
+            "Traukimas — sausio 4 d. Ačiū, kad dalyvavai!"
         ),
         "reminder_email": (
             "⏰ {site} šventiniame prizų traukime liko vienas žingsnis: įrašyk el. paštą. "
@@ -143,7 +143,7 @@ T: dict[str, dict[str, str]] = {
             "Kur siųsti čekį, jei laimėsi? Įrašyk savo el. paštą."
         ),
         "reminder_final": (
-            "❄️ {site} šventinis prizų traukimas — sausio 5 d.\n\n"
+            "❄️ {site} šventinis prizų traukimas — sausio 4 d.\n\n"
             "Lik kanale iki traukimo, kitaip papildomas bilietas nebus skaičiuojamas."
         ),
     },
@@ -152,7 +152,7 @@ T: dict[str, dict[str, str]] = {
             "❄️ <b>Snow Ticket — blagdanska nagradna igra</b>\n\n"
             "Osvoji bon za poklone i zabavu! Za sudjelovanje otvori blagdansku nagradnu igru "
             "na jednoj od naših stranica i ostavi e-mail ili pritisni Telegram gumb.\n\n"
-            "Prijave su otvorene do 31. prosinca, izvlačenje je 5. siječnja."
+            "Prijave su otvorene do 31. prosinca, izvlačenje je 4. siječnja."
         ),
         "join_email": (
             "🎁 <b>{site} blagdanska nagradna igra</b>\n\n"
@@ -181,7 +181,7 @@ T: dict[str, dict[str, str]] = {
             "Tvoji listići: <b>{total}</b>\n"
             "• E-mail: {email_line}\n"
             "• Telegram kanal: {tg_line}\n\n"
-            "Izvlačenje je 5. siječnja. Dobitnike objavljujemo e-mailom i u našem Telegram kanalu."
+            "Izvlačenje je 4. siječnja. Dobitnike objavljujemo e-mailom i u našem Telegram kanalu."
         ),
         "email_yes": "✅",
         "email_no": "❌ još nije upisan. Bon šaljemo e-mailom, pa bez njega ne možeš pobijediti.",
@@ -205,7 +205,7 @@ T: dict[str, dict[str, str]] = {
         ),
         "closed": (
             "Prijave su zatvorene 31. prosinca, novi listići se više ne mogu dobiti. "
-            "Izvlačenje je 5. siječnja. Hvala na sudjelovanju!"
+            "Izvlačenje je 4. siječnja. Hvala na sudjelovanju!"
         ),
         "reminder_email": (
             "⏰ U {site} blagdanskoj nagradnoj igri ostao ti je još jedan korak: upiši e-mail. "
@@ -213,7 +213,7 @@ T: dict[str, dict[str, str]] = {
             "Kamo da pošaljemo bon ako pobijediš? Upiši svoj e-mail."
         ),
         "reminder_final": (
-            "❄️ {site} blagdanska nagradna igra izvlači se 5. siječnja.\n\n"
+            "❄️ {site} blagdanska nagradna igra izvlači se 4. siječnja.\n\n"
             "Ostani na kanalu do izvlačenja, inače se dodatni listić neće računati."
         ),
     },

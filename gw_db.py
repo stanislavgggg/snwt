@@ -27,6 +27,7 @@ COLUMNS = """
     marketing_at     TEXT,
     marketing_source TEXT,
     mailchimp_at     TEXT,
+    mailchimp_tg     INTEGER,
     email_added_at   TEXT,
     tg_user_id       INTEGER,
     tg_username      TEXT,
@@ -110,6 +111,8 @@ async def _migrate_entries(db) -> None:
     email_notnull = cols.get("email") and cols["email"][3] == 1
     missing = {"entry_path", "age_confirmed_at", "marketing", "awaiting_email", "origin", "page"} - set(cols)
     if not email_notnull and not missing:
+        if "mailchimp_tg" not in cols:
+            await db.execute("ALTER TABLE gw_entries ADD COLUMN mailchimp_tg INTEGER")
         return
     await db.execute("ALTER TABLE gw_entries RENAME TO gw_entries_old")
     await db.execute(f"CREATE TABLE gw_entries ({COLUMNS})")
@@ -325,8 +328,10 @@ async def meta_set(key: str, value: str) -> None:
 
 # ---------------------------------------------------------------- Mailchimp
 async def need_mailchimp() -> list[dict]:
+    """Ещё не ушли в Mailchimp или с тех пор поменялся статус подписки на канал."""
     return await _all("SELECT * FROM gw_entries WHERE marketing = 1 AND email IS NOT NULL "
-                      "AND mailchimp_at IS NULL")
+                      "AND (mailchimp_at IS NULL OR mailchimp_tg IS NULL "
+                      "OR mailchimp_tg != COALESCE(tg_subscribed, 0))")
 
 
 # ---------------------------------------------------------------- статистика
