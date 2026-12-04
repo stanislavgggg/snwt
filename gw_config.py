@@ -103,9 +103,11 @@ SITES: dict[str, Site] = {
     "casinoguru": _site("casinoguru", "CasinoGuru.lt", "lt",
                         "@casinoguru_lt", "https://t.me/casinoguru_lt", "CasinoGuru",
                         "https://casinoguru.lt", ["casinoguru.lt"]),
+    # penalty.lt — тот же розыгрыш, что и LazybuGuru: общий приз, аудитория Mailchimp и ссылка в канал.
+    # Ссылка-приглашение общая для LazybuGuru, LTbet и penalty.lt; подписка проверяется по @lazybuguru.
     "lazybuguru": _site("lazybuguru", "LazybuGuru.lt", "lt",
-                        "@lazybuguru", "https://t.me/lazybuguru", "LazybuGuru",
-                        "https://lazybuguru.lt", ["lazybuguru.lt"]),
+                        "@lazybuguru", "https://t.me/+xNSa_oGvAdY4YmVk", "LazybuGuru",
+                        "https://lazybuguru.lt", ["lazybuguru.lt", "penalty.lt"]),
     # У ltbet нет своего Telegram-канала — Карина попросила использовать канал LazybuGuru
     # (проверка подписки идёт по тому же @lazybuguru), но у ltbet свой приз, своя статистика
     # и своя аудитория в Mailchimp (MAILCHIMP_LIST_ID_LTBET, Карина прислала 899113).

@@ -131,6 +131,8 @@ def display_name(entry: dict, site) -> str:
     """Для розыгрыша с несколькими доменами показываем домен, с которого пришёл человек."""
     origin = entry.get("origin")
     if site.multi_domain and origin:
+        if origin == site.name.lower():
+            return site.name  # lazybuguru.lt → LazybuGuru.lt, как было до второго домена
         return origin[:1].upper() + origin[1:]
     return site.name
 
