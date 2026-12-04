@@ -75,6 +75,7 @@ One draw per prize pool. All Croatian sites share one draw and one channel.
 | smartbettingguide.com | SmartBettingGuide | EN |
 | lazybuguru.lt | LazybuGuru | LT |
 | casinoguru.lt | CasinoGuru | LT |
+| ltbet.com | LTbet (its own prize, joins the LazybuGuru channel) | LT |
 | geek.hr (incl. /jackpot), hrk.hr, hrsport.hr, svijetkladjenja.hr, rizik.hr, slotovi.hr, casina.hr, dalmacijaportal.hr | Croatia (one pool) | HR |
 
 ## 3. Without JavaScript (plain HTML form)

@@ -1,8 +1,9 @@
 """
 Новогодний розыгрыш Snow Ticket на SEO-сайтах: настройки.
 
-Четыре розыгрыша (по числу призовых фондов): casinoguru, lazybuguru, sbg и все
-хорватские сайты одним розыгрышем hr. У каждого свой язык и свой Telegram-канал.
+Розыгрыши (по числу призовых фондов): casinoguru, lazybuguru, ltbet, sbg и все
+хорватские сайты одним розыгрышем hr. У каждого свой язык и свой Telegram-канал
+(ltbet делит канал с lazybuguru, см. ниже).
 Всё, что может поменяться, вынесено в переменные окружения.
 """
 import datetime as dt
@@ -105,6 +106,12 @@ SITES: dict[str, Site] = {
     "lazybuguru": _site("lazybuguru", "LazybuGuru.lt", "lt",
                         "@lazybuguru", "https://t.me/lazybuguru", "LazybuGuru",
                         "https://lazybuguru.lt", ["lazybuguru.lt"]),
+    # У ltbet нет своего Telegram-канала — Карина попросила использовать канал LazybuGuru
+    # (проверка подписки идёт по тому же @lazybuguru), но у ltbet свой приз, своя статистика
+    # и своя аудитория в Mailchimp (MAILCHIMP_LIST_ID_LTBET, Карина прислала 899113).
+    "ltbet": _site("ltbet", "LTbet.com", "lt",
+                   "@lazybuguru", "https://t.me/+xNSa_oGvAdY4YmVk", "LazybuGuru",
+                   "https://ltbet.com", ["ltbet.com"]),
     "sbg": _site("sbg", "SmartBettingGuide", "en",
                  "@footballbettingtipsters", "https://t.me/footballbettingtipsters",
                  "Football Betting Tipsters",

@@ -125,9 +125,11 @@ image/gate.jpg              общий фолбэк
 «Holiday prize draw - Telegram bot and backend requirements», контракт для IT — **`GIVEAWAY_API.md`**.
 
 ### Розыгрыши
-Четыре розыгрыша по числу призовых фондов: `casinoguru`, `lazybuguru`, `sbg` и `hr`
+Пять розыгрышей по числу призовых фондов: `casinoguru`, `lazybuguru`, `ltbet`, `sbg` и `hr`
 (все 8 хорватских доменов — один фонд и один канал). Попап шлёт домен в поле `site`,
 бот сам понимает, какой это розыгрыш, и запоминает домен для статистики и текстов.
+`ltbet` — отдельный приз и отдельная аудитория в Mailchimp, но подписка проверяется
+по каналу LazybuGuru (своего канала у ltbet нет, так решила Карина).
 
 ### Два пути попапа
 - **Email-форма** → 1 билет → бот → подписка на канал сайта → дополнительный билет.
@@ -159,7 +161,7 @@ Email отправляется в Mailchimp только при согласии
 | `ADMIN_IDS` | Telegram ID админов через запятую |
 | `DB_PATH=/data/bot.db` | База на Volume `/data` |
 | `GW_HR_CHAT` | **Обязательно:** chat_id хорватского канала (`-100…`). Канал приватный, по ссылке-приглашению бот подписку проверить не может |
-| `GW_<SITE>_CHAT` / `_URL` / `_TITLE` | Канал розыгрыша. По умолчанию из ТЗ: `@casinoguru_lt`, `@lazybuguru`, `@footballbettingtipsters`, хорватская ссылка-приглашение |
+| `GW_<SITE>_CHAT` / `_URL` / `_TITLE` | Канал розыгрыша. По умолчанию из ТЗ: `@casinoguru_lt`, `@lazybuguru` (и для `ltbet` — тоже `@lazybuguru`, но со своей ссылкой-приглашением), `@footballbettingtipsters`, хорватская ссылка-приглашение |
 | `GW_<SITE>_DOMAINS` | Добавить домены к розыгрышу через запятую (попадают и в CORS) |
 | `GW_CLOSES_AT` | Дедлайн, ISO, по умолчанию `2026-12-31T23:59:59+02:00` |
 | `GW_EMAIL_REMINDER_HOURS` | Первое напоминание про email, часов после старта (24) |
@@ -167,7 +169,7 @@ Email отправляется в Mailchimp только при согласии
 | `GW_FINAL_REMINDER_AT` | Напоминание всем «оставайтесь в канале». Пусто = только вручную |
 | `GW_TICKETS_EMAIL`, `GW_TICKETS_TELEGRAM` | Билетов за email и за канал (1 и 1) |
 | `MAILCHIMP_API_KEY`, `MAILCHIMP_LIST_ID` | Общие ключ (вида `xxxx-us21`) и ID аудитории |
-| `MAILCHIMP_LIST_ID_<SITE>`, `MAILCHIMP_API_KEY_<SITE>` | Своя аудитория (и при необходимости свой ключ) для розыгрыша: `_CASINOGURU`, `_LAZYBUGURU`, `_SBG`, `_HR`. Не задано — берутся общие |
+| `MAILCHIMP_LIST_ID_<SITE>`, `MAILCHIMP_API_KEY_<SITE>` | Своя аудитория (и при необходимости свой ключ) для розыгрыша: `_CASINOGURU`, `_LAZYBUGURU`, `_LTBET`, `_SBG`, `_HR`. Не задано — берутся общие. Для ltbet аудиенс ID 899113 прислала Карина — его нужно задать в `MAILCHIMP_LIST_ID_LTBET` |
 | `MAILCHIMP_STATUS` | `subscribed` (по умолчанию) или `pending` (Mailchimp сам пришлёт письмо-подтверждение) |
 | `MAILCHIMP_TAG` | Общий тег контактов (`snow-ticket-2026`) |
 | `GW_ALLOWED_ORIGINS` | CORS вручную. По умолчанию все домены всех розыгрышей с www и без |
