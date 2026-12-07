@@ -31,6 +31,14 @@ from gw_config import (
 TAG_TG_JOINED = "tg-joined"
 TAG_TG_NOT_JOINED = "tg-not-joined"
 
+# Отказы Mailchimp по самому адресу: повторять бесполезно, адрес не примут никогда.
+# Удалённый контакт может вернуться только сам, через форму подписки Mailchimp.
+PERMANENT = {
+    "Forgotten Email Not Subscribed",   # контакт удалён навсегда, повторный импорт запрещён
+    "Invalid Resource",                 # адрес выглядит поддельным или неверным
+    "Member In Compliance State",       # контакт заблокирован правилами Mailchimp
+}
+
 log = logging.getLogger("gw_mailchimp")
 
 
@@ -66,6 +74,21 @@ async def sync_entry(entry: dict) -> bool:
         "email_address": entry["email"],
         "status_if_new": MAILCHIMP_STATUS if marketing else MAILCHIMP_STATUS_NO_CONSENT,
     }
+
+    async def reject(resp) -> None:
+        """Отказ по самому адресу — запоминаем, чтобы не долбить Mailchimp каждую минуту."""
+        text = await resp.text()
+        try:
+            title = (await resp.json()).get("title", "")
+        except Exception:  # noqa: BLE001
+            title = ""
+        if title in PERMANENT:
+            log.warning("Mailchimp rejected %s (%s): %s — больше не повторяем",
+                        entry["id"], entry["email"], title)
+            await gw_db.update(entry["id"], mailchimp_error=f"{title}: {text[:300]}")
+        else:
+            log.warning("Mailchimp member %s: %s %s", entry["id"], resp.status, text)
+
     try:
         async with aiohttp.ClientSession(auth=auth, timeout=aiohttp.ClientTimeout(total=15)) as s:
             # Согласие пришло позже, чем контакт: поднимаем transactional до подписчика.
@@ -77,7 +100,7 @@ async def sync_entry(entry: dict) -> bool:
                     body["status"] = MAILCHIMP_STATUS
             async with s.put(f"{base}/{member}", json=body) as r:
                 if r.status >= 300:
-                    log.warning("Mailchimp member %s: %s %s", entry["id"], r.status, await r.text())
+                    await reject(r)
                     return False
             async with s.post(f"{base}/{member}/tags", json={"tags": tag_payload}) as r:
                 if r.status >= 300:

@@ -1,6 +1,7 @@
 """Точка входа. Запуск: python bot.py"""
 import asyncio
 import logging
+import os
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -42,7 +43,8 @@ async def main() -> None:
     dp.include_router(user.router)
 
     me = await bot.get_me()
-    log.info("Бот @%s запущен", me.username)
+    commit = os.getenv("RAILWAY_GIT_COMMIT_SHA", "")
+    log.info("Бот @%s запущен (сборка %s)", me.username, commit[:7] or "неизвестна")
 
     # HTTP API для формы розыгрыша на сайтах
     runner = await gw_api.start(me.username, PORT)

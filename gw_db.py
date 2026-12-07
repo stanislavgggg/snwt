@@ -28,6 +28,7 @@ COLUMNS = """
     marketing_source TEXT,
     mailchimp_at     TEXT,
     mailchimp_tg     INTEGER,
+    mailchimp_error  TEXT,
     email_added_at   TEXT,
     tg_user_id       INTEGER,
     tg_username      TEXT,
@@ -111,8 +112,9 @@ async def _migrate_entries(db) -> None:
     email_notnull = cols.get("email") and cols["email"][3] == 1
     missing = {"entry_path", "age_confirmed_at", "marketing", "awaiting_email", "origin", "page"} - set(cols)
     if not email_notnull and not missing:
-        if "mailchimp_tg" not in cols:
-            await db.execute("ALTER TABLE gw_entries ADD COLUMN mailchimp_tg INTEGER")
+        for col, typ in (("mailchimp_tg", "INTEGER"), ("mailchimp_error", "TEXT")):
+            if col not in cols:
+                await db.execute(f"ALTER TABLE gw_entries ADD COLUMN {col} {typ}")
         return
     await db.execute("ALTER TABLE gw_entries RENAME TO gw_entries_old")
     await db.execute(f"CREATE TABLE gw_entries ({COLUMNS})")
@@ -161,6 +163,9 @@ async def _exec(sql: str, args: tuple = ()) -> None:
 async def update(entry_id: int, **fields) -> None:
     if not fields:
         return
+    # новый email — прежняя причина отказа Mailchimp больше не действует
+    if "email" in fields and "mailchimp_error" not in fields:
+        fields["mailchimp_error"] = None
     sets = ", ".join(f"{k} = ?" for k in fields)
     await _exec(f"UPDATE gw_entries SET {sets} WHERE id = ?", (*fields.values(), entry_id))
 
@@ -332,8 +337,15 @@ async def need_mailchimp() -> list[dict]:
     Согласие на рассылку здесь не фильтруем: теги розыгрыша нужны всем участникам
     (кого отправлять — решает gw_mailchimp.wanted)."""
     return await _all("SELECT * FROM gw_entries WHERE email IS NOT NULL "
+                      "AND mailchimp_error IS NULL "
                       "AND (mailchimp_at IS NULL OR mailchimp_tg IS NULL "
                       "OR mailchimp_tg != COALESCE(tg_subscribed, 0))")
+
+
+async def mailchimp_rejected() -> list[dict]:
+    """Адреса, которые Mailchimp отверг навсегда: повторять бесполезно."""
+    return await _all("SELECT id, site, email, mailchimp_error FROM gw_entries "
+                      "WHERE mailchimp_error IS NOT NULL ORDER BY id")
 
 
 # ---------------------------------------------------------------- статистика

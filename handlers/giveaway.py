@@ -656,7 +656,16 @@ async def gw_mailchimp_cmd(message: Message):
                              "(or MAILCHIMP_LIST_ID_<SITE> per draw).")
         return
     ok, total = await gw_mailchimp.sync_pending()
-    await message.answer(f"Mailchimp: synced {ok} of {total} pending contacts.")
+    lines = [f"Mailchimp: synced {ok} of {total} pending contacts."]
+    rejected = await gw_db.mailchimp_rejected()
+    if rejected:
+        lines.append(f"\nRejected by Mailchimp — not retried ({len(rejected)}):")
+        for e in rejected[:20]:
+            reason = (e["mailchimp_error"] or "").split(":", 1)[0]
+            lines.append(f"· {escape(e['email'] or '')} ({e['site']}) — {escape(reason)}")
+        if len(rejected) > 20:
+            lines.append(f"…and {len(rejected) - 20} more")
+    await message.answer("\n".join(lines))
 
 
 # Должен стоять последним: ловит всё, что не поймали команды выше
