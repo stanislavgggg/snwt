@@ -328,8 +328,10 @@ async def meta_set(key: str, value: str) -> None:
 
 # ---------------------------------------------------------------- Mailchimp
 async def need_mailchimp() -> list[dict]:
-    """Ещё не ушли в Mailchimp или с тех пор поменялся статус подписки на канал."""
-    return await _all("SELECT * FROM gw_entries WHERE marketing = 1 AND email IS NOT NULL "
+    """Ещё не ушли в Mailchimp или с тех пор поменялся статус подписки на канал.
+    Согласие на рассылку здесь не фильтруем: теги розыгрыша нужны всем участникам
+    (кого отправлять — решает gw_mailchimp.wanted)."""
+    return await _all("SELECT * FROM gw_entries WHERE email IS NOT NULL "
                       "AND (mailchimp_at IS NULL OR mailchimp_tg IS NULL "
                       "OR mailchimp_tg != COALESCE(tg_subscribed, 0))")
 

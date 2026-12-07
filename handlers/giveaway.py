@@ -41,6 +41,7 @@ from gw_config import (
     GW_ONLY,
     PUBLIC_URL,
     SITES,
+    domain_label,
     get_site,
     is_closed,
 )
@@ -53,6 +54,16 @@ SITE_LIST = ", ".join(SITES)
 EMAIL_RE = re.compile(r"^[^@\s<>\"']{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}$")
 LEFT = ("left", "kicked", "restricted")
 IMG_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+
+
+# Ссылки на фоновые задачи: без них задачу может собрать сборщик мусора на полпути
+_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 def is_admin(user_id: int) -> bool:
@@ -131,9 +142,7 @@ def display_name(entry: dict, site) -> str:
     """Для розыгрыша с несколькими доменами показываем домен, с которого пришёл человек."""
     origin = entry.get("origin")
     if site.multi_domain and origin:
-        if origin == site.name.lower():
-            return site.name  # lazybuguru.lt → LazybuGuru.lt, как было до второго домена
-        return origin[:1].upper() + origin[1:]
+        return domain_label(origin) or site.name
     return site.name
 
 
@@ -252,9 +261,10 @@ async def process_email(bot: Bot, message: Message, entry: dict, site, email: st
         entry = await gw_db.get_entry(entry["id"])
 
     await message.answer(gt(lang, "email_saved"))
+    # Теги розыгрыша ставим сразу, не дожидаясь ответа про рассылку
+    if not entry.get("mailchimp_at"):
+        _spawn(gw_mailchimp.sync_entry(entry))
     if entry.get("marketing"):
-        if not entry.get("mailchimp_at"):
-            asyncio.create_task(gw_mailchimp.sync_entry(entry))
         await message.answer(status_text(entry, site), reply_markup=status_kb(entry, site))
     else:
         await message.answer(gt(lang, "ask_newsletter"), reply_markup=newsletter_kb(entry, site))
@@ -393,7 +403,8 @@ async def newsletter(call: CallbackQuery):
     if yes and not entry.get("marketing"):
         await gw_db.update(entry["id"], marketing=1, marketing_at=gw_db.now(), marketing_source="bot")
         entry = await gw_db.get_entry(entry["id"])
-        asyncio.create_task(gw_mailchimp.sync_entry(entry))
+    # Теги розыгрыша ставим в обоих случаях: от ответа зависит только статус контакта
+    _spawn(gw_mailchimp.sync_entry(entry))
     try:
         await call.message.edit_text(gt(site.lang, "newsletter_yes" if yes else "newsletter_no"))
     except Exception:  # noqa: BLE001

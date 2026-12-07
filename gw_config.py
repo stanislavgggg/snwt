@@ -156,6 +156,11 @@ def mailchimp_for(site_code: str) -> tuple[str, str]:
     return (key, lst) if key and lst and "-" in key else ("", "")
 MAILCHIMP_STATUS = os.getenv("MAILCHIMP_STATUS", "subscribed").strip()  # subscribed / pending
 MAILCHIMP_TAG = os.getenv("MAILCHIMP_TAG", "snow-ticket-2026").strip()
+# Теги розыгрыша нужны всем участникам (на них завязаны письма), а согласие на рассылку
+# решает только статус контакта: без согласия — transactional, в рассылки он не попадает.
+# GW_MAILCHIMP_ALL=0 вернёт прежнее поведение: в Mailchimp уходят только согласившиеся.
+MAILCHIMP_STATUS_NO_CONSENT = os.getenv("MAILCHIMP_STATUS_NO_CONSENT", "transactional").strip()
+GW_MAILCHIMP_ALL = _bool("GW_MAILCHIMP_ALL", True)
 
 # Откуда разрешены запросы к API (CORS). По умолчанию все домены всех розыгрышей.
 _default_origins = ",".join(
@@ -166,6 +171,17 @@ GW_ALLOWED_ORIGINS = {
     for o in os.getenv("GW_ALLOWED_ORIGINS", _default_origins).split(",")
     if o.strip()
 }
+
+
+def origin_allowed(origin: str | None) -> bool:
+    """Разрешён ли Origin. Кроме точного списка пускаем поддомены наших доменов
+    (m.geek.hr, staging.hrsport.hr): иначе попап там молча падает."""
+    o = (origin or "").strip().rstrip("/").lower()
+    if not o:
+        return False
+    if "*" in GW_ALLOWED_ORIGINS or o in GW_ALLOWED_ORIGINS:
+        return True
+    return o.startswith("https://") and known_domain(o) is not None
 
 # Защита от спама: не больше N запросов с одного IP за окно (секунды)
 GW_RATE_LIMIT = _int("GW_RATE_LIMIT", 20)
@@ -204,6 +220,22 @@ def domain_of(value: str | None) -> str | None:
 _DOMAIN_TO_SITE = {d: s for s in SITES.values() for d in s.domains}
 
 
+def known_domain(value: str | None) -> str | None:
+    """Домен из значения, приведённый к домену из списка розыгрышей.
+    Поддомен считается тем же сайтом: m.geek.hr → geek.hr, staging.hrsport.hr → hrsport.hr."""
+    d = domain_of(value)
+    if not d:
+        return None
+    if d in _DOMAIN_TO_SITE:
+        return d
+    parts = d.split(".")
+    for i in range(1, len(parts) - 1):
+        parent = ".".join(parts[i:])
+        if parent in _DOMAIN_TO_SITE:
+            return parent
+    return None
+
+
 def get_site(value: str | None) -> Site | None:
     """Принимает код розыгрыша (casinoguru, hr, geek) или домен (casinoguru.lt, geek.hr/jackpot)."""
     if not value:
@@ -212,4 +244,34 @@ def get_site(value: str | None) -> Site | None:
     v = SITE_ALIASES.get(v, v)
     if v in SITES:
         return SITES[v]
-    return _DOMAIN_TO_SITE.get(domain_of(v) or "")
+    d = known_domain(v)
+    return _DOMAIN_TO_SITE.get(d) if d else None
+
+
+# Как домен пишется в боте, если у розыгрыша несколько доменов.
+# Переопределяется переменной GW_DOMAIN_LABELS="hrk.hr=HRK.hr,geek.hr=Geek.hr"
+DOMAIN_LABELS: dict[str, str] = {
+    "geek.hr": "Geek.hr",
+    "hrk.hr": "HRK.hr",
+    "hrsport.hr": "HRsport.hr",
+    "svijetkladjenja.hr": "SvijetKladjenja.hr",
+    "rizik.hr": "Rizik.hr",
+    "slotovi.hr": "Slotovi.hr",
+    "casina.hr": "Casina.hr",
+    "dalmacijaportal.hr": "DalmacijaPortal.hr",
+    "lazybuguru.lt": "LazybuGuru.lt",
+    "penalty.lt": "Penalty.lt",
+    "casinoguru.lt": "CasinoGuru.lt",
+    "ltbet.com": "LTbet.com",
+    "smartbettingguide.com": "SmartBettingGuide.com",
+}
+for _pair in os.getenv("GW_DOMAIN_LABELS", "").split(","):
+    if "=" in _pair:
+        _d, _label = _pair.split("=", 1)
+        DOMAIN_LABELS[_d.strip().lower()] = _label.strip()
+
+
+def domain_label(domain: str | None) -> str | None:
+    if not domain:
+        return None
+    return DOMAIN_LABELS.get(domain) or (domain[:1].upper() + domain[1:])

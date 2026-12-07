@@ -18,12 +18,12 @@ import gw_db
 import gw_mailchimp
 from gw_config import (
     DEEP_LINK_PREFIX,
-    GW_ALLOWED_ORIGINS,
     GW_RATE_LIMIT,
     GW_RATE_WINDOW,
-    domain_of,
     get_site,
     is_closed,
+    known_domain,
+    origin_allowed,
 )
 
 log = logging.getLogger("gw_api")
@@ -33,6 +33,14 @@ SAFE_RE = re.compile(r"[^A-Za-z0-9_.\-]")
 TRUE_VALUES = {"1", "true", "yes", "on"}
 
 _hits: dict[str, deque] = defaultdict(deque)
+# Ссылки на фоновые задачи: без них задачу может собрать сборщик мусора на полпути
+_tasks: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 def _client_ip(request: web.Request) -> str:
@@ -53,7 +61,7 @@ def _rate_limited(ip: str) -> bool:
 
 def _cors(request: web.Request, resp: web.StreamResponse) -> web.StreamResponse:
     origin = (request.headers.get("Origin") or "").rstrip("/")
-    if origin and ("*" in GW_ALLOWED_ORIGINS or origin.lower() in GW_ALLOWED_ORIGINS):
+    if origin and origin_allowed(origin):
         resp.headers["Access-Control-Allow-Origin"] = origin
         resp.headers["Vary"] = "Origin"
         resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
@@ -106,9 +114,22 @@ async def entry(request: web.Request) -> web.Response:
     if is_closed():
         return _err(request, "closed", 403)
 
-    # site: домен (casinoguru.lt, geek.hr/jackpot) или код (casinoguru, hr)
-    site = get_site(field("site")) or get_site(request.headers.get("Origin"))
+    # Домен, с которого реально пришёл человек. Поле site приходит из вёрстки сайта и
+    # на части доменов заполнено одинаково (все хорватские слали hrk.hr), поэтому сначала
+    # смотрим Origin/Referer/page и только потом поле site.
+    page = field("page")[:500] or None
+    signals = (request.headers.get("Origin"), request.headers.get("Referer"), page, field("site"))
+    site = origin = None
+    for candidate in signals:
+        d = known_domain(candidate)
+        if d:
+            site, origin = get_site(d), d
+            break
+    # Домена нет (поддомен, стейджинг, пустые заголовки) — принимаем код розыгрыша
+    site = site or get_site(field("site"))
     if not site:
+        log.warning("unknown_site: site=%r origin=%r referer=%r page=%r", field("site"),
+                    request.headers.get("Origin"), request.headers.get("Referer"), page)
         return _err(request, "unknown_site")
 
     # age_confirmed — галочка 18+ (старое имя поля consent тоже принимается)
@@ -128,13 +149,8 @@ async def entry(request: web.Request) -> web.Response:
     if _rate_limited(ip):
         return _err(request, "rate_limited", 429)
 
-    page = field("page")[:500] or None
-    origin = None
-    for candidate in (field("site"), page, request.headers.get("Origin"), request.headers.get("Referer")):
-        d = domain_of(candidate)
-        if d and d in site.domains:
-            origin = d
-            break
+    if origin not in site.domains:
+        origin = None
     lang = SAFE_RE.sub("", field("lang"))[:8] or None
     source = SAFE_RE.sub("", field("source"))[:64] or None
     marketing = _truthy(data.get("marketing"))
@@ -144,8 +160,9 @@ async def entry(request: web.Request) -> web.Response:
             site.code, raw_email, marketing=marketing, origin=origin, page=page,
             lang=lang, source=source, ip=ip)
         already = not created
-        if row.get("marketing") and not row.get("mailchimp_at"):
-            asyncio.create_task(gw_mailchimp.sync_entry(row))
+        # Теги розыгрыша нужны всем участникам, не только согласившимся на рассылку
+        if not row.get("mailchimp_at"):
+            _spawn(gw_mailchimp.sync_entry(row))
     else:
         row = await gw_db.create_telegram_entry(
             site.code, origin=origin, page=page, lang=lang, source=source, ip=ip)

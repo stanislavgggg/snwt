@@ -1,10 +1,17 @@
 """
-Mailchimp: отправка email участника в аудиторию, только если он согласился на рассылку
-(галочка в форме или «Да» в боте). Без MAILCHIMP_API_KEY / MAILCHIMP_LIST_ID ничего не делает.
+Mailchimp: контакт участника розыгрыша и теги.
 
-Теги статуса Telegram (взаимоисключающие, обновляются при каждой смене подписки):
-  tg-joined      — подписан на канал розыгрыша
-  tg-not-joined  — не подписан (ещё не подписался или вышел)
+Теги ставятся всем, у кого есть email, — на них завязаны письма розыгрыша:
+  snow-ticket-2026 (MAILCHIMP_TAG), draw-<розыгрыш>, домен, lang-<язык>
+  tg-joined / tg-not-joined — статус подписки на канал (взаимоисключающие,
+  обновляются при каждой смене подписки)
+
+Согласие на рассылку решает только статус контакта:
+  согласился    → subscribed (MAILCHIMP_STATUS), попадает в маркетинговые рассылки
+  не согласился → transactional (MAILCHIMP_STATUS_NO_CONSENT): контакт в аудитории есть,
+                  теги и письма розыгрыша работают, в рассылки он не попадает
+Прежнее поведение (в Mailchimp уходят только согласившиеся) возвращает GW_MAILCHIMP_ALL=0.
+Без MAILCHIMP_API_KEY / MAILCHIMP_LIST_ID модуль ничего не делает.
 """
 import hashlib
 import logging
@@ -12,7 +19,14 @@ import logging
 import aiohttp
 
 import gw_db
-from gw_config import MAILCHIMP_STATUS, MAILCHIMP_TAG, SITES, mailchimp_for
+from gw_config import (
+    GW_MAILCHIMP_ALL,
+    MAILCHIMP_STATUS,
+    MAILCHIMP_STATUS_NO_CONSENT,
+    MAILCHIMP_TAG,
+    SITES,
+    mailchimp_for,
+)
 
 TAG_TG_JOINED = "tg-joined"
 TAG_TG_NOT_JOINED = "tg-not-joined"
@@ -26,11 +40,17 @@ def configured(site_code: str | None = None) -> bool:
     return any(mailchimp_for(c)[0] for c in codes)
 
 
+def wanted(entry: dict) -> bool:
+    """Нужно ли отправлять этого участника в Mailchimp."""
+    return bool(entry.get("email")) and (GW_MAILCHIMP_ALL or bool(entry.get("marketing")))
+
+
 async def sync_entry(entry: dict) -> bool:
     """Добавляет или обновляет контакт и ставит теги. True — успешно."""
     api_key, list_id = mailchimp_for(entry["site"])
-    if not api_key or not entry.get("email") or not entry.get("marketing"):
+    if not api_key or not wanted(entry):
         return False
+    marketing = bool(entry.get("marketing"))
     dc = api_key.rsplit("-", 1)[1]
     base = f"https://{dc}.api.mailchimp.com/3.0/lists/{list_id}/members"
     member = hashlib.md5(entry["email"].lower().encode()).hexdigest()
@@ -42,18 +62,24 @@ async def sync_entry(entry: dict) -> bool:
         {"name": TAG_TG_JOINED, "status": "active" if joined else "inactive"},
         {"name": TAG_TG_NOT_JOINED, "status": "inactive" if joined else "active"},
     ]
+    body = {
+        "email_address": entry["email"],
+        "status_if_new": MAILCHIMP_STATUS if marketing else MAILCHIMP_STATUS_NO_CONSENT,
+    }
     try:
         async with aiohttp.ClientSession(auth=auth, timeout=aiohttp.ClientTimeout(total=15)) as s:
-            async with s.put(f"{base}/{member}", json={
-                "email_address": entry["email"],
-                "status_if_new": MAILCHIMP_STATUS,
-            }) as r:
+            # Согласие пришло позже, чем контакт: поднимаем transactional до подписчика.
+            # Статус остальных (в том числе отписавшихся) не трогаем.
+            if marketing:
+                async with s.get(f"{base}/{member}", params={"fields": "status"}) as r:
+                    current = (await r.json()).get("status") if r.status < 300 else None
+                if current == "transactional":
+                    body["status"] = MAILCHIMP_STATUS
+            async with s.put(f"{base}/{member}", json=body) as r:
                 if r.status >= 300:
                     log.warning("Mailchimp member %s: %s %s", entry["id"], r.status, await r.text())
                     return False
-            async with s.post(f"{base}/{member}/tags", json={
-                "tags": tag_payload,
-            }) as r:
+            async with s.post(f"{base}/{member}/tags", json={"tags": tag_payload}) as r:
                 if r.status >= 300:
                     log.warning("Mailchimp tags %s: %s %s", entry["id"], r.status, await r.text())
                     return False
@@ -66,10 +92,10 @@ async def sync_entry(entry: dict) -> bool:
 
 
 async def sync_pending() -> tuple[int, int]:
-    """Догоняет новых согласившихся и тех, у кого сменился статус канала. (успешно, всего)"""
+    """Догоняет новых участников и тех, у кого сменился статус канала. (успешно, всего)"""
     if not configured():
         return 0, 0
-    pending = [e for e in await gw_db.need_mailchimp() if configured(e["site"])]
+    pending = [e for e in await gw_db.need_mailchimp() if configured(e["site"]) and wanted(e)]
     ok = 0
     for e in pending:
         ok += await sync_entry(e)

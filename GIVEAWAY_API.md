@@ -18,7 +18,7 @@ Bot: `@snowticket_bot`
 | `marketing` | `true` / `false` | `false` | Newsletter checkbox. On the Telegram path the bot asks separately |
 | `age_confirmed` | `true` | `true` | 18+ checkbox. Required: the request is rejected without it |
 | `channel` | `"form"` | `"telegram"` | Which path the entry started on |
-| `site` | e.g. `"casinoguru.lt"` | same | The site's domain. `"geek.hr/jackpot"` is fine too |
+| `site` | e.g. `"casinoguru.lt"` | same | The site's domain. `"geek.hr/jackpot"` is fine too. Fallback only: we take the domain from `Origin` / `Referer` / `page` first, so a wrong or missing `site` no longer breaks the popup or mislabels the entry |
 | `lang` | `"lt"`, `"en"` or `"hr"` | same | Popup language |
 | `page` | page URL | same | For reporting |
 | `website` | — | — | Optional honeypot: a hidden empty field. If a bot fills it in, we silently ignore the request |
@@ -39,7 +39,7 @@ Errors (any non-200 → show a generic error):
 |---|---|---|
 | 400 | `invalid_email` | Missing or invalid email on the form path |
 | 400 | `age_confirmation_required` | `age_confirmed` is not `true` |
-| 400 | `unknown_site` | `site` is not one of the domains below |
+| 400 | `unknown_site` | None of `Origin`, `Referer`, `page`, `site` is one of the domains below |
 | 400 | `bad_channel` | `channel` is not `form` or `telegram` |
 | 400 | `bad_request` | Body is not valid JSON |
 | 403 | `closed` | After the deadline (31 Dec 2026, 23:59 Vilnius time) |
@@ -102,5 +102,6 @@ The same endpoint accepts a regular form post. With `redirect=1` the server answ
 
 ## CORS
 
-Cross-origin POST requests are allowed from every domain in the table (https, with and without `www`).
-If the popup runs on another domain (staging, a subdomain), tell us and we'll add it.
+Cross-origin POST requests are allowed from every domain in the table (https, with and without `www`)
+and from their subdomains over https (`m.geek.hr`, `staging.hrsport.hr`).
+If the popup runs on a domain that is not in the table at all, tell us and we'll add it.
