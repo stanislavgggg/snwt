@@ -347,6 +347,15 @@ async def entries_with_page() -> list[dict]:
     return await _all("SELECT id, site, origin, page FROM gw_entries WHERE page IS NOT NULL")
 
 
+async def mailchimp_reset() -> int:
+    """Снимает отметку об отправке, чтобы все участники ушли в Mailchimp заново."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute("UPDATE gw_entries SET mailchimp_at = NULL, mailchimp_tg = NULL "
+                               "WHERE email IS NOT NULL AND mailchimp_error IS NULL")
+        await db.commit()
+        return cur.rowcount
+
+
 async def mailchimp_rejected() -> list[dict]:
     """Адреса, которые Mailchimp отверг навсегда: повторять бесполезно."""
     return await _all("SELECT id, site, email, mailchimp_error FROM gw_entries "

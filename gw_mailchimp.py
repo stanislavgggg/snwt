@@ -6,11 +6,12 @@ Mailchimp: контакт участника розыгрыша и теги.
   tg-joined / tg-not-joined — статус подписки на канал (взаимоисключающие,
   обновляются при каждой смене подписки)
 
-Согласие на рассылку решает только статус контакта:
-  согласился    → subscribed (MAILCHIMP_STATUS), попадает в маркетинговые рассылки
-  не согласился → transactional (MAILCHIMP_STATUS_NO_CONSENT): контакт в аудитории есть,
-                  теги и письма розыгрыша работают, в рассылки он не попадает
-Прежнее поведение (в Mailchimp уходят только согласившиеся) возвращает GW_MAILCHIMP_ALL=0.
+Все участники уходят обычными подписчиками, независимо от галочки про рассылку:
+Mailchimp отправляет маркетинговые письма только подписанным контактам, поэтому любой
+другой статус отрезал бы несогласившихся от писем самого розыгрыша. Галочка видна в тегах
+newsletter-yes / newsletter-no — по ним промо-рассылки можно слать только согласившимся.
+MAILCHIMP_STATUS_NO_CONSENT="transactional" вернёт для них прежний статус,
+GW_MAILCHIMP_ALL=0 — прежнее поведение, когда в Mailchimp уходили только согласившиеся.
 Без MAILCHIMP_API_KEY / MAILCHIMP_LIST_ID модуль ничего не делает.
 """
 import hashlib
@@ -30,6 +31,8 @@ from gw_config import (
 
 TAG_TG_JOINED = "tg-joined"
 TAG_TG_NOT_JOINED = "tg-not-joined"
+TAG_NEWS_YES = "newsletter-yes"
+TAG_NEWS_NO = "newsletter-no"
 
 # Отказы Mailchimp по самому адресу: повторять бесполезно, адрес не примут никогда.
 # Удалённый контакт может вернуться только сам, через форму подписки Mailchimp.
@@ -69,11 +72,13 @@ async def sync_entry(entry: dict) -> bool:
     tag_payload = [{"name": t, "status": "active"} for t in tags] + [
         {"name": TAG_TG_JOINED, "status": "active" if joined else "inactive"},
         {"name": TAG_TG_NOT_JOINED, "status": "inactive" if joined else "active"},
+        {"name": TAG_NEWS_YES, "status": "active" if marketing else "inactive"},
+        {"name": TAG_NEWS_NO, "status": "inactive" if marketing else "active"},
     ]
-    body = {
-        "email_address": entry["email"],
-        "status_if_new": MAILCHIMP_STATUS if marketing else MAILCHIMP_STATUS_NO_CONSENT,
-    }
+    # Статус для новых контактов: подписчик для всех, если не задан отдельный для несогласившихся
+    new_status = MAILCHIMP_STATUS if (marketing or not MAILCHIMP_STATUS_NO_CONSENT) \
+        else MAILCHIMP_STATUS_NO_CONSENT
+    body = {"email_address": entry["email"], "status_if_new": new_status}
 
     async def reject(resp) -> None:
         """Отказ по самому адресу — запоминаем, чтобы не долбить Mailchimp каждую минуту."""
@@ -91,9 +96,10 @@ async def sync_entry(entry: dict) -> bool:
 
     try:
         async with aiohttp.ClientSession(auth=auth, timeout=aiohttp.ClientTimeout(total=15)) as s:
-            # Согласие пришло позже, чем контакт: поднимаем transactional до подписчика.
-            # Статус остальных (в том числе отписавшихся) не трогаем.
-            if marketing:
+            # Контакты, заведённые раньше как transactional, поднимаем до подписчика —
+            # иначе письма розыгрыша до них не дойдут. Статус остальных, и прежде всего
+            # тех, кто сам отписался, не трогаем.
+            if new_status == MAILCHIMP_STATUS:
                 async with s.get(f"{base}/{member}", params={"fields": "status"}) as r:
                     current = (await r.json()).get("status") if r.status < 300 else None
                 if current == "transactional":

@@ -689,6 +689,9 @@ async def gw_mailchimp_cmd(message: Message):
         await message.answer("Mailchimp is not configured: set MAILCHIMP_API_KEY and MAILCHIMP_LIST_ID "
                              "(or MAILCHIMP_LIST_ID_<SITE> per draw).")
         return
+    if "resync" in _args(command):
+        reset = await gw_db.mailchimp_reset()
+        await message.answer(f"Re-syncing {reset} contacts from scratch, this may take a minute…")
     ok, total = await gw_mailchimp.sync_pending()
     lines = [f"Mailchimp: synced {ok} of {total} pending contacts."]
     rejected = await gw_db.mailchimp_rejected()

@@ -156,10 +156,12 @@ def mailchimp_for(site_code: str) -> tuple[str, str]:
     return (key, lst) if key and lst and "-" in key else ("", "")
 MAILCHIMP_STATUS = os.getenv("MAILCHIMP_STATUS", "subscribed").strip()  # subscribed / pending
 MAILCHIMP_TAG = os.getenv("MAILCHIMP_TAG", "snow-ticket-2026").strip()
-# Теги розыгрыша нужны всем участникам (на них завязаны письма), а согласие на рассылку
-# решает только статус контакта: без согласия — transactional, в рассылки он не попадает.
-# GW_MAILCHIMP_ALL=0 вернёт прежнее поведение: в Mailchimp уходят только согласившиеся.
-MAILCHIMP_STATUS_NO_CONSENT = os.getenv("MAILCHIMP_STATUS_NO_CONSENT", "transactional").strip()
+# Все участники с email уходят в Mailchimp обычными подписчиками, независимо от галочки
+# про рассылку: иначе письма розыгрыша до них не доходят (Mailchimp шлёт маркетинговые
+# письма только подписанным). Галочка остаётся в тегах newsletter-yes / newsletter-no —
+# по ним можно исключать людей из промо, никого при этом не ограничивая в розыгрыше.
+# MAILCHIMP_STATUS_NO_CONSENT="transactional" вернёт прежнее поведение для несогласившихся.
+MAILCHIMP_STATUS_NO_CONSENT = os.getenv("MAILCHIMP_STATUS_NO_CONSENT", "").strip()
 GW_MAILCHIMP_ALL = _bool("GW_MAILCHIMP_ALL", True)
 
 # Откуда разрешены запросы к API (CORS). По умолчанию все домены всех розыгрышей.
