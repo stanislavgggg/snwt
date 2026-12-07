@@ -236,6 +236,17 @@ def known_domain(value: str | None) -> str | None:
     return None
 
 
+def public_domain(site: "Site", d: str | None) -> str | None:
+    """Поддомен сводим к основному домену розыгрыша: staging.ltbet.com → ltbet.com.
+    Иначе участник увидит в боте «Staging.ltbet.com»."""
+    if not d:
+        return d
+    for parent in site.domains:
+        if parent != d and d.endswith("." + parent):
+            return parent
+    return d
+
+
 def get_site(value: str | None) -> Site | None:
     """Принимает код розыгрыша (casinoguru, hr, geek) или домен (casinoguru.lt, geek.hr/jackpot)."""
     if not value:

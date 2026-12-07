@@ -38,6 +38,7 @@ from gate import check_member
 from gw_config import (
     DEEP_LINK_PREFIX,
     known_domain,
+    public_domain,
     GW_CLOSES_AT,
     GW_ONLY,
     PUBLIC_URL,
@@ -662,7 +663,7 @@ async def gw_fixorigins(message: Message, command: CommandObject):
     fixed = 0
     for e in await gw_db.entries_with_page():
         site = get_site(e["site"])
-        real = known_domain(e["page"])
+        real = public_domain(site, known_domain(e["page"])) if site else None
         if not site or not real or real == e["origin"] or real not in site.domains:
             continue
         changes[f"{e['origin'] or '—'} → {real}"] = changes.get(f"{e['origin'] or '—'} → {real}", 0) + 1

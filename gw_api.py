@@ -24,6 +24,7 @@ from gw_config import (
     is_closed,
     known_domain,
     origin_allowed,
+    public_domain,
 )
 
 log = logging.getLogger("gw_api")
@@ -149,6 +150,7 @@ async def entry(request: web.Request) -> web.Response:
     if _rate_limited(ip):
         return _err(request, "rate_limited", 429)
 
+    origin = public_domain(site, origin)
     if origin not in site.domains:
         origin = None
     lang = SAFE_RE.sub("", field("lang"))[:8] or None
