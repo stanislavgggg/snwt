@@ -342,6 +342,11 @@ async def need_mailchimp() -> list[dict]:
                       "OR mailchimp_tg != COALESCE(tg_subscribed, 0))")
 
 
+async def entries_with_page() -> list[dict]:
+    """Для разовой починки домена у заявок, созданных до правки резолва."""
+    return await _all("SELECT id, site, origin, page FROM gw_entries WHERE page IS NOT NULL")
+
+
 async def mailchimp_rejected() -> list[dict]:
     """Адреса, которые Mailchimp отверг навсегда: повторять бесполезно."""
     return await _all("SELECT id, site, email, mailchimp_error FROM gw_entries "

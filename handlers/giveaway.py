@@ -37,6 +37,7 @@ from config import ADMIN_IDS, IMAGES_DIR
 from gate import check_member
 from gw_config import (
     DEEP_LINK_PREFIX,
+    known_domain,
     GW_CLOSES_AT,
     GW_ONLY,
     PUBLIC_URL,
@@ -646,6 +647,38 @@ async def gw_remind_all(message: Message, bot: Bot):
     await message.answer(f"Reminder sent to {sent} of {total} participants.")
 
 
+@router.message(Command("gw_fixorigins"))
+async def gw_fixorigins(message: Message, command: CommandObject):
+    """/gw_fixorigins [apply] — вернуть домен заявкам, созданным до правки резолва.
+
+    До 7 декабря домен брался из поля site, которое на хорватской сетке у всех
+    доменов одинаковое. Настоящий домен сохранился в page — отсюда и берём.
+    Без apply только показывает, что изменится.
+    """
+    if not is_admin(message.from_user.id):
+        return
+    apply = "apply" in _args(command)
+    changes: dict[str, int] = {}
+    fixed = 0
+    for e in await gw_db.entries_with_page():
+        site = get_site(e["site"])
+        real = known_domain(e["page"])
+        if not site or not real or real == e["origin"] or real not in site.domains:
+            continue
+        changes[f"{e['origin'] or '—'} → {real}"] = changes.get(f"{e['origin'] or '—'} → {real}", 0) + 1
+        if apply:
+            await gw_db.update(e["id"], origin=real)
+        fixed += 1
+    if not fixed:
+        await message.answer("Origins are already correct, nothing to fix.")
+        return
+    lines = [f"{'Fixed' if apply else 'Would fix'} <b>{fixed}</b> entries:"]
+    lines += [f"· {escape(k)}: {v}" for k, v in sorted(changes.items(), key=lambda kv: -kv[1])]
+    if not apply:
+        lines.append("\nRun <code>/gw_fixorigins apply</code> to write the changes.")
+    await message.answer("\n".join(lines))
+
+
 @router.message(Command("gw_mailchimp"))
 async def gw_mailchimp_cmd(message: Message):
     """Догнать в Mailchimp всех, кто согласился на рассылку, но ещё не отправлен."""
@@ -679,7 +712,7 @@ async def giveaway_fallback(message: Message, bot: Bot):
         await message.answer(
             "Snow Ticket admin commands:\n/gw_stats · /gw_check · /gw_links\n"
             "/gw_freeze site · /gw_draw site [N] · /gw_winners [site] · /gw_export [site]\n"
-            f"/gw_remind_all · /gw_mailchimp\nDraws: <code>{SITE_LIST}</code>"
+            f"/gw_remind_all · /gw_mailchimp · /gw_fixorigins\nDraws: <code>{SITE_LIST}</code>"
         )
         return
 
