@@ -681,8 +681,8 @@ async def gw_fixorigins(message: Message, command: CommandObject):
 
 
 @router.message(Command("gw_mailchimp"))
-async def gw_mailchimp_cmd(message: Message):
-    """Догнать в Mailchimp всех, кто согласился на рассылку, но ещё не отправлен."""
+async def gw_mailchimp_cmd(message: Message, command: CommandObject):
+    """Догнать в Mailchimp всех участников с email. С `resync` — прогнать заново всех."""
     if not is_admin(message.from_user.id):
         return
     if not gw_mailchimp.configured():
